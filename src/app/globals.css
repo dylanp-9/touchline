@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --team-primary-rgb: 5 150 105;
+    --team-secondary-rgb: 255 255 255;
+    --team-accent-rgb: 5 150 105;
+    --team-text-rgb: 52 211 153;
+    --team-on-accent: #ffffff;
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100 antialiased;
+  }
+}
+
+/* Ambient stadium floodlight backdrop linked dynamically to active team kit colours */
+.team-stadium-glow {
+  background-image:
+    radial-gradient(
+      ellipse 80% 420px at 50% -110px,
+      rgb(var(--team-primary-rgb) / 0.26),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 280px at 85% -60px,
+      rgb(var(--team-secondary-rgb) / 0.12),
+      transparent 65%
+    );
+}
+
+/* Lush stadium grass stripes for the interactive visual lineup pitch */
+.pitch-stripes {
+  background-image: repeating-linear-gradient(
+    0deg,
+    #065f46 0px,
+    #065f46 42px,
+    #047857 42px,
+    #047857 84px
+  );
+}

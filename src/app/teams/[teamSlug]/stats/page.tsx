@@ -1,0 +1,195 @@
+import { notFound, redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getUserAccessibleTeams } from "@/lib/queries";
+import { getUserTeamAccess } from "@/lib/permissions";
+import { AppShell } from "@/components/AppShell";
+import { MATCH_FORMATS } from "@/lib/formats";
+import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
+import {
+  StatsHubClient,
+  type StatsAppearanceRecord,
+  type StatsFineRecord,
+  type StatsFixtureRecord,
+} from "@/components/StatsHubClient";
+
+export default async function TeamStatsPage({
+  params,
+}: {
+  params: Promise<{ teamSlug: string }>;
+}) {
+  const { teamSlug } = await params;
+  const user = await requireUser(`/teams/${teamSlug}/stats`);
+
+  const team = await prisma.team.findUnique({
+    where: { slug: teamSlug },
+    include: {
+      club: true,
+      squad: {
+        where: { isActive: true },
+        orderBy: [{ shirtNumber: "asc" }, { displayName: "asc" }],
+      },
+      seasons: {
+        orderBy: { startDate: "desc" },
+        include: {
+          competitions: {
+            include: {
+              standings: {
+                where: { isOurTeam: true },
+                take: 1,
+              },
+              fixtures: {
+                where: { status: "COMPLETED" },
+                include: {
+                  appearances: true,
+                },
+                orderBy: { kickoffAt: "desc" },
+              },
+            },
+          },
+        },
+      },
+      ledgerEntries: {
+        where: {
+          category: "FINE",
+          status: "POSTED",
+          squadMemberId: { not: null },
+        },
+        select: {
+          squadMemberId: true,
+          seasonId: true,
+          fixtureId: true,
+          amountPence: true,
+        },
+      },
+    },
+  });
+
+  if (!team) notFound();
+
+  const access = await getUserTeamAccess(user.id, team.id);
+  if (!access) redirect("/dashboard");
+
+  const navTeams = await getUserAccessibleTeams(user.id);
+  const fmt = MATCH_FORMATS[team.format];
+  const activeSeason = team.seasons.find((s) => s.isActive) ?? team.seasons[0];
+
+  const fixtureRecords: StatsFixtureRecord[] = [];
+  const appearanceRecords: StatsAppearanceRecord[] = [];
+  let leaguePositionSummary: {
+    competitionName: string;
+    position: number;
+    points: number;
+    played: number;
+    goalDiff: number;
+  } | null = null;
+
+  for (const s of team.seasons) {
+    for (const c of s.competitions) {
+      if (
+        !leaguePositionSummary &&
+        s.id === activeSeason?.id &&
+        c.standings[0]
+      ) {
+        const row = c.standings[0];
+        leaguePositionSummary = {
+          competitionName: c.name,
+          position: row.position,
+          points: row.points,
+          played: row.played,
+          goalDiff: row.goalDiff,
+        };
+      }
+
+      for (const f of c.fixtures) {
+        fixtureRecords.push({
+          id: f.id,
+          seasonId: s.id,
+          seasonName: s.name,
+          competitionType: c.type,
+          competitionName: c.name,
+          opponent: f.opponent,
+          venueType: f.venueType,
+          kickoffIso: f.kickoffAt.toISOString(),
+          teamGoals: f.teamGoals ?? 0,
+          opponentGoals: f.opponentGoals ?? 0,
+        });
+
+        for (const a of f.appearances) {
+          appearanceRecords.push({
+            fixtureId: f.id,
+            seasonId: s.id,
+            competitionType: c.type,
+            squadMemberId: a.squadMemberId,
+            appearanceType: a.appearanceType,
+            startingSlot: a.startingSlot,
+            positionGroup: a.positionGroup,
+            minutesPlayed: a.minutesPlayed,
+            goals: a.goals,
+            assists: a.assists,
+            cleanSheet: a.cleanSheet,
+            yellowCards: a.yellowCards,
+            redCards: a.redCards,
+            sinBins: a.sinBins,
+            isMotm: a.isMotm,
+          });
+        }
+      }
+    }
+  }
+
+  const fineRecords: StatsFineRecord[] = team.ledgerEntries.map((e) => ({
+    squadMemberId: e.squadMemberId!,
+    seasonId: e.seasonId,
+    fixtureId: e.fixtureId,
+    amountPence: e.amountPence,
+  }));
+
+  return (
+    <AppShell
+      user={user}
+      teams={navTeams}
+      activeTeamSlug={team.slug}
+      activeTab="stats"
+    >
+      <div className="mb-6 flex items-center gap-4">
+        <TeamCrestBadge
+          teamName={team.name}
+          badgeDataUrl={team.badgeDataUrl}
+          primaryHex={team.primaryKitHex}
+          secondaryHex={team.secondaryKitHex}
+          kitPattern={team.kitPattern}
+          size="md"
+        />
+        <div>
+          <div className="text-xs font-bold uppercase tracking-wider text-team-text">
+            {team.club.name} • {fmt.label}
+          </div>
+          <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
+            Team & Player Stats Hub
+          </h1>
+        </div>
+      </div>
+
+      <StatsHubClient
+        teamSlug={team.slug}
+        primaryKitHex={team.primaryKitHex}
+        secondaryKitHex={team.secondaryKitHex}
+        kitPattern={team.kitPattern}
+        seasons={team.seasons.map((s) => ({ id: s.id, name: s.name }))}
+        defaultSeasonId={activeSeason?.id ?? null}
+        fixtures={fixtureRecords}
+        appearances={appearanceRecords}
+        fines={fineRecords}
+        squad={team.squad.map((m) => ({
+          id: m.id,
+          displayName: m.displayName,
+          shirtNumber: m.shirtNumber,
+          preferredGroup: m.preferredGroup,
+          preferredSlot: m.preferredSlot,
+        }))}
+        leaguePositionSummary={leaguePositionSummary}
+      />
+    </AppShell>
+  );
+}

@@ -1,0 +1,494 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth";
+import {
+  getUserTeamAccess,
+  verifyFixtureBelongsToTeam,
+  verifyMemberBelongsToTeam,
+} from "@/lib/permissions";
+import { derivePositionGroup } from "@/lib/formats";
+import { calculateMatchFeesPence } from "@/lib/fee-calculator";
+import type { AppearanceType, MatchFeeMode } from "@prisma/client";
+
+function revalidateMatchPaths(teamSlug: string, fixtureId: string) {
+  revalidatePath("/dashboard");
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/fixtures`);
+  revalidatePath(`/teams/${teamSlug}/fixtures/${fixtureId}`);
+  revalidatePath(`/teams/${teamSlug}/finances`);
+  revalidatePath(`/teams/${teamSlug}/stats`);
+}
+
+export interface PostMatchAppearanceRowInput {
+  squadMemberId: string;
+  appearanceType: AppearanceType;
+  startingSlot: string;
+  minutesPlayed: number;
+  goals: number;
+  assists: number;
+  cleanSheet: boolean;
+  yellowCards: number;
+  redCards: number;
+  sinBins: number;
+}
+
+/**
+ * Unified Post-Match Wizard submit:
+ * 1) Saves final score and marks fixture COMPLETED.
+ * 2) Saves AppearanceStat rows with finalized startingSlot & derived positionGroup (GK/DEF/MID/FWD).
+ * 3) Automatically voids/reassigns pending match fees for NO_SHOW players (with optional no-show fine).
+ * 4) Optionally auto-generates/reconciles match fees in exact integer pence using the team's active fee mode.
+ * 5) Optionally opens the Squad MOTM Poll immediately.
+ */
+export async function savePostMatchReportAction(payload: {
+  teamId: string;
+  teamSlug: string;
+  fixtureId: string;
+  teamGoals: number;
+  opponentGoals: number;
+  autoGenerateFees: boolean;
+  feeModeOverride: MatchFeeMode | null;
+  applyNoShowFines: boolean;
+  openMotmPoll: boolean;
+  motmPollHours: number;
+  rows: PostMatchAppearanceRowInput[];
+}) {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, payload.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can save post-match reports." };
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: payload.teamId },
+    include: {
+      squad: {
+        include: { seasonSubTier: true },
+      },
+      fineTariffs: true,
+    },
+  });
+  if (!team) return { error: "Team not found." };
+
+  const fixture = await verifyFixtureBelongsToTeam(
+    payload.fixtureId,
+    payload.teamId
+  );
+  if (!fixture) return { error: "Fixture not found on this team." };
+
+  const squadById = new Map(team.squad.map((m) => [m.id, m]));
+  const safeRows = payload.rows.filter((r) => squadById.has(r.squadMemberId));
+  const existingMatchFees = await prisma.ledgerEntry.findMany({
+    where: {
+      teamId: payload.teamId,
+      fixtureId: payload.fixtureId,
+      category: "MATCH_FEE",
+      status: "POSTED",
+    },
+  });
+  const existingFeeByMember = new Map(
+    existingMatchFees
+      .filter((e) => e.squadMemberId)
+      .map((e) => [e.squadMemberId!, e])
+  );
+
+  const defaultNoShowFine =
+    team.fineTariffs.find((f) => f.isNoShowDefault) ?? null;
+
+  const effectiveMode: MatchFeeMode =
+    payload.feeModeOverride ??
+    fixture.matchFeeModeOverride ??
+    team.matchFeeMode;
+
+  const feeCalc = calculateMatchFeesPence({
+    mode: effectiveMode,
+    policy: {
+      matchFeeMode: team.matchFeeMode,
+      starterFeePence: team.starterFeePence,
+      subPlayedFeePence: team.subPlayedFeePence,
+      unusedSubFeePence: team.unusedSubFeePence,
+      concessionFeePence: team.concessionFeePence,
+      guestFeePence: team.guestFeePence,
+      defaultPitchCostPence: team.defaultPitchCostPence,
+      pitchSplitRoundUpPence: team.pitchSplitRoundUpPence,
+    },
+    pitchCostPenceOverride: fixture.pitchCostOverridePence,
+    players: safeRows.map((r) => {
+      const m = squadById.get(r.squadMemberId);
+      return {
+        squadMemberId: r.squadMemberId,
+        appearanceType: r.appearanceType,
+        feeExemptionType: m?.feeExemptionType ?? "STANDARD",
+        seasonTierExemptWeekly: Boolean(m?.seasonSubTier?.exemptWeeklyMatchFee),
+      };
+    }),
+  });
+
+  const feeByMember = new Map(feeCalc.rows.map((r) => [r.squadMemberId, r]));
+  const submittedIds = new Set(safeRows.map((r) => r.squadMemberId));
+
+  const pollClosesAt = payload.openMotmPoll
+    ? new Date(Date.now() + Math.max(1, payload.motmPollHours) * 60 * 60 * 1000)
+    : undefined;
+
+  await prisma.$transaction(async (tx) => {
+    // 1. Update fixture score, status & optional MOTM poll
+    await tx.fixture.update({
+      where: { id: payload.fixtureId },
+      data: {
+        teamGoals: Math.max(0, Math.trunc(payload.teamGoals)),
+        opponentGoals: Math.max(0, Math.trunc(payload.opponentGoals)),
+        status: "COMPLETED",
+        ...(payload.openMotmPoll
+          ? {
+              motmPollOpen: true,
+              motmPollClosesAt: pollClosesAt,
+            }
+          : {}),
+      },
+    });
+
+    // 2. Remove AppearanceStats for players taken off the sheet and void their match fee
+    await tx.appearanceStat.deleteMany({
+      where: {
+        fixtureId: payload.fixtureId,
+        squadMemberId: { notIn: Array.from(submittedIds) },
+      },
+    });
+
+    for (const oldFee of existingMatchFees) {
+      if (oldFee.squadMemberId && !submittedIds.has(oldFee.squadMemberId)) {
+        await tx.ledgerEntry.update({
+          where: { id: oldFee.id },
+          data: {
+            status: "VOIDED",
+            voidReason: "Removed during Post-Match Wizard",
+          },
+        });
+      }
+    }
+
+    // 3. Process NO_SHOWs first so replacement fees can link reassignedFromEntryId
+    let lastVoidedNoShowFeeId: string | null = null;
+
+    for (const row of safeRows.filter((r) => r.appearanceType === "NO_SHOW")) {
+      const prevFee = existingFeeByMember.get(row.squadMemberId);
+      if (prevFee) {
+        await tx.ledgerEntry.update({
+          where: { id: prevFee.id },
+          data: {
+            status: "VOIDED",
+            voidReason: "Swapped out as No-Show in Post-Match Wizard",
+          },
+        });
+        lastVoidedNoShowFeeId = prevFee.id;
+      }
+
+      await tx.appearanceStat.upsert({
+        where: {
+          fixtureId_squadMemberId: {
+            fixtureId: payload.fixtureId,
+            squadMemberId: row.squadMemberId,
+          },
+        },
+        update: {
+          appearanceType: "NO_SHOW",
+          startingSlot: null,
+          positionGroup: null,
+          minutesPlayed: 0,
+          goals: 0,
+          assists: 0,
+          cleanSheet: false,
+          yellowCards: 0,
+          redCards: 0,
+          sinBins: 0,
+          matchFeeEntryId: null,
+        },
+        create: {
+          fixtureId: payload.fixtureId,
+          squadMemberId: row.squadMemberId,
+          appearanceType: "NO_SHOW",
+        },
+      });
+
+      if (payload.applyNoShowFines && defaultNoShowFine) {
+        const alreadyFined = await tx.ledgerEntry.findFirst({
+          where: {
+            teamId: payload.teamId,
+            fixtureId: payload.fixtureId,
+            squadMemberId: row.squadMemberId,
+            category: "FINE",
+            fineTariffId: defaultNoShowFine.id,
+            status: "POSTED",
+          },
+        });
+        if (!alreadyFined) {
+          await tx.ledgerEntry.create({
+            data: {
+              teamId: payload.teamId,
+              squadMemberId: row.squadMemberId,
+              fixtureId: payload.fixtureId,
+              fineTariffId: defaultNoShowFine.id,
+              kind: "CHARGE",
+              category: "FINE",
+              status: "POSTED",
+              amountPence: defaultNoShowFine.amountPence,
+              title: `Fine: ${defaultNoShowFine.title} (vs ${fixture.opponent})`,
+            },
+          });
+        }
+      }
+    }
+
+    // 4. Process active appearances with finalized startingSlot & positionGroup
+    for (const row of safeRows.filter((r) => r.appearanceType !== "NO_SHOW")) {
+      const slot = row.startingSlot.trim() || "CM";
+      const posGroup = derivePositionGroup(slot);
+      const prevFee = existingFeeByMember.get(row.squadMemberId);
+      let activeFeeId: string | null = prevFee?.id ?? null;
+
+      if (payload.autoGenerateFees) {
+        const computed = feeByMember.get(row.squadMemberId);
+        const targetPence = Math.max(0, Math.trunc(computed?.amountPence ?? 0));
+
+        if (prevFee && prevFee.amountPence === targetPence && targetPence > 0) {
+          activeFeeId = prevFee.id;
+        } else {
+          if (prevFee) {
+            await tx.ledgerEntry.update({
+              where: { id: prevFee.id },
+              data: {
+                status: "VOIDED",
+                voidReason: "Superseded by Post-Match Wizard fee calculation",
+              },
+            });
+          }
+          if (targetPence > 0) {
+            const createdFee = await tx.ledgerEntry.create({
+              data: {
+                teamId: payload.teamId,
+                squadMemberId: row.squadMemberId,
+                fixtureId: payload.fixtureId,
+                kind: "CHARGE",
+                category: "MATCH_FEE",
+                status: "POSTED",
+                amountPence: targetPence,
+                title: `Match Fee vs ${fixture.opponent} (${row.appearanceType.replace(
+                  "_",
+                  " "
+                )})`,
+                note: computed?.reason ?? null,
+                reassignedFromEntryId: !prevFee ? lastVoidedNoShowFeeId : null,
+              },
+            });
+            activeFeeId = createdFee.id;
+          } else {
+            activeFeeId = null;
+          }
+        }
+      }
+
+      await tx.appearanceStat.upsert({
+        where: {
+          fixtureId_squadMemberId: {
+            fixtureId: payload.fixtureId,
+            squadMemberId: row.squadMemberId,
+          },
+        },
+        update: {
+          appearanceType: row.appearanceType,
+          startingSlot: slot,
+          positionGroup: posGroup,
+          minutesPlayed: Math.max(0, Math.trunc(row.minutesPlayed)),
+          goals: Math.max(0, Math.trunc(row.goals)),
+          assists: Math.max(0, Math.trunc(row.assists)),
+          cleanSheet: Boolean(row.cleanSheet),
+          yellowCards: Math.max(0, Math.trunc(row.yellowCards)),
+          redCards: Math.max(0, Math.trunc(row.redCards)),
+          sinBins: Math.max(0, Math.trunc(row.sinBins)),
+          matchFeeEntryId: activeFeeId,
+        },
+        create: {
+          fixtureId: payload.fixtureId,
+          squadMemberId: row.squadMemberId,
+          appearanceType: row.appearanceType,
+          startingSlot: slot,
+          positionGroup: posGroup,
+          minutesPlayed: Math.max(0, Math.trunc(row.minutesPlayed)),
+          goals: Math.max(0, Math.trunc(row.goals)),
+          assists: Math.max(0, Math.trunc(row.assists)),
+          cleanSheet: Boolean(row.cleanSheet),
+          yellowCards: Math.max(0, Math.trunc(row.yellowCards)),
+          redCards: Math.max(0, Math.trunc(row.redCards)),
+          sinBins: Math.max(0, Math.trunc(row.sinBins)),
+          isMotm: fixture.motmWinnerMemberId === row.squadMemberId,
+          matchFeeEntryId: activeFeeId,
+        },
+      });
+    }
+  });
+
+  revalidateMatchPaths(payload.teamSlug, payload.fixtureId);
+  return {
+    success:
+      "Post-match report, position-tagged stats" +
+      (payload.autoGenerateFees ? ", match fees" : "") +
+      (payload.openMotmPoll ? " & Squad MOTM Poll" : "") +
+      " saved!",
+  };
+}
+
+/**
+ * Squad member casts or updates their secret MOTM vote while the poll is open.
+ */
+export async function castMotmVoteAction(
+  teamId: string,
+  teamSlug: string,
+  fixtureId: string,
+  candidateMemberId: string
+) {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access) {
+    return { error: "Only squad members can vote for Man of the Match." };
+  }
+
+  const [fixture, candidate] = await Promise.all([
+    verifyFixtureBelongsToTeam(fixtureId, teamId),
+    verifyMemberBelongsToTeam(candidateMemberId, teamId),
+  ]);
+  if (!fixture || !fixture.motmPollOpen) {
+    return { error: "The MOTM poll is not currently open." };
+  }
+  if (!candidate) {
+    return { error: "Selected player does not belong to this team." };
+  }
+  if (fixture.motmPollClosesAt && fixture.motmPollClosesAt < new Date()) {
+    return { error: "The MOTM voting window has closed." };
+  }
+  if (access.memberId && access.memberId === candidateMemberId) {
+    return { error: "Nice try — you can't vote for yourself!" };
+  }
+
+  await prisma.motmVote.upsert({
+    where: {
+      fixtureId_voterUserId: {
+        fixtureId,
+        voterUserId: user.id,
+      },
+    },
+    update: { candidateMemberId },
+    create: {
+      fixtureId,
+      voterUserId: user.id,
+      candidateMemberId,
+    },
+  });
+
+  revalidateMatchPaths(teamSlug, fixtureId);
+  return { success: "Your MOTM vote has been recorded!" };
+}
+
+/**
+ * Manager opens/closes MOTM poll OR applies a Manager Override to award MOTM directly.
+ */
+export async function manageMotmPollAction(payload: {
+  teamId: string;
+  teamSlug: string;
+  fixtureId: string;
+  action: "OPEN" | "CLOSE_AND_AWARD" | "OVERRIDE_WINNER";
+  hours?: number;
+  overrideMemberId?: string;
+}) {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, payload.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can manage MOTM polls." };
+  }
+
+  const fixture = await verifyFixtureBelongsToTeam(
+    payload.fixtureId,
+    payload.teamId
+  );
+  if (!fixture) {
+    return { error: "Fixture not found on this team." };
+  }
+
+  if (payload.overrideMemberId) {
+    const validOverride = await verifyMemberBelongsToTeam(
+      payload.overrideMemberId,
+      payload.teamId
+    );
+    if (!validOverride) {
+      return { error: "Selected player does not belong to this team." };
+    }
+  }
+
+  if (payload.action === "OPEN") {
+    const hours = Math.max(1, payload.hours ?? 24);
+    await prisma.fixture.update({
+      where: { id: payload.fixtureId },
+      data: {
+        motmPollOpen: true,
+        motmPollClosesAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+      },
+    });
+    revalidateMatchPaths(payload.teamSlug, payload.fixtureId);
+    return { success: `Squad MOTM poll opened for ${hours} hours!` };
+  }
+
+  let winnerMemberId: string | null = payload.overrideMemberId ?? null;
+
+  if (payload.action === "CLOSE_AND_AWARD") {
+    const votes = await prisma.motmVote.findMany({
+      where: { fixtureId: payload.fixtureId },
+    });
+    const counts = new Map<string, number>();
+    for (const v of votes) {
+      counts.set(v.candidateMemberId, (counts.get(v.candidateMemberId) ?? 0) + 1);
+    }
+    let topId: string | null = null;
+    let topVotes = 0;
+    for (const [cid, c] of counts.entries()) {
+      if (c > topVotes) {
+        topVotes = c;
+        topId = cid;
+      }
+    }
+    winnerMemberId = topId;
+  }
+
+  await prisma.$transaction([
+    prisma.fixture.update({
+      where: { id: payload.fixtureId },
+      data: {
+        motmPollOpen: false,
+        motmWinnerMemberId: winnerMemberId,
+      },
+    }),
+    prisma.appearanceStat.updateMany({
+      where: { fixtureId: payload.fixtureId },
+      data: { isMotm: false },
+    }),
+    ...(winnerMemberId
+      ? [
+          prisma.appearanceStat.updateMany({
+            where: {
+              fixtureId: payload.fixtureId,
+              squadMemberId: winnerMemberId,
+            },
+            data: { isMotm: true },
+          }),
+        ]
+      : []),
+  ]);
+
+  revalidateMatchPaths(payload.teamSlug, payload.fixtureId);
+  return {
+    success: winnerMemberId
+      ? "Man of the Match awarded and updated in Team Stats!"
+      : "MOTM poll closed (no votes cast yet — use Manager Override if needed).",
+  };
+}

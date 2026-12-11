@@ -1,0 +1,54 @@
+import { notFound, redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getUserAccessibleTeams } from "@/lib/queries";
+import { getUserTeamAccess } from "@/lib/permissions";
+import { AppShell } from "@/components/AppShell";
+import { TeamSettingsForm } from "@/components/TeamSettingsForm";
+
+export default async function TeamSettingsPage({
+  params,
+}: {
+  params: Promise<{ teamSlug: string }>;
+}) {
+  const { teamSlug } = await params;
+  const user = await requireUser(`/teams/${teamSlug}/settings`);
+
+  const team = await prisma.team.findUnique({
+    where: { slug: teamSlug },
+    include: {
+      fineTariffs: {
+        where: { isNoShowDefault: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!team) {
+    notFound();
+  }
+
+  const access = await getUserTeamAccess(user.id, team.id);
+  if (!access) {
+    redirect("/dashboard");
+  }
+
+  const navTeams = await getUserAccessibleTeams(user.id);
+
+  return (
+    <AppShell
+      user={user}
+      teams={navTeams}
+      activeTeamSlug={team.slug}
+      activeTab="settings"
+    >
+      <TeamSettingsForm
+        team={{
+          ...team,
+          noShowFinePence: team.fineTariffs[0]?.amountPence ?? 0,
+        }}
+        canManage={access.isManager}
+      />
+    </AppShell>
+  );
+}

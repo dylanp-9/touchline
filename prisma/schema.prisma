@@ -1,0 +1,613 @@
+// Production PostgreSQL (Supabase + Vercel) Prisma schema.
+// - DATABASE_URL points to Supabase PgBouncer Transaction Pooler (port 6543, ?pgbouncer=true)
+// - DIRECT_URL points to Supabase Direct / Session connection (port 5432) for schema pushes & migrations
+// RULE: Every monetary value in this schema is stored strictly as integer pence (Int) — never Float or Decimal.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum MatchFormat {
+  ELEVEN_A_SIDE
+  NINE_A_SIDE
+  SEVEN_A_SIDE
+  SIX_A_SIDE
+  FIVE_A_SIDE
+}
+
+enum KitPattern {
+  SOLID
+  STRIPES
+  HOOPS
+  HALVES
+}
+
+enum SquadRole {
+  MANAGER
+  TREASURER
+  FINE_MASTER
+  PLAYER
+}
+
+enum MemberType {
+  SQUAD
+  GUEST
+}
+
+enum FeeExemptionType {
+  STANDARD
+  GK_FREE
+  CONCESSION
+  GUEST_RATE
+  ALL_IN_EXEMPT
+}
+
+enum MatchFeeMode {
+  FLAT_MATCH_FEE
+  TIERED_APPEARANCE
+  PITCH_COST_SPLIT
+}
+
+enum PositionGroup {
+  GK
+  DEF
+  MID
+  FWD
+}
+
+enum CompetitionType {
+  LEAGUE
+  CUP
+  FRIENDLY
+}
+
+enum FixtureVenueType {
+  HOME
+  AWAY
+  NEUTRAL
+}
+
+enum FixtureStatus {
+  SCHEDULED
+  SQUAD_SELECTED
+  COMPLETED
+  POSTPONED
+}
+
+enum RsvpStatus {
+  AVAILABLE
+  MAYBE
+  UNAVAILABLE
+}
+
+enum LineupVisibility {
+  DRAFT
+  PUBLISHED
+}
+
+enum AppearanceType {
+  STARTER
+  SUB_PLAYED
+  UNUSED_SUB
+  NO_SHOW
+}
+
+enum LedgerEntryKind {
+  CHARGE
+  PAYMENT
+  TEAM_INCOME
+  EXPENSE
+}
+
+enum LedgerCategory {
+  MATCH_FEE
+  SEASON_SUB
+  FINE
+  WALLET_TOPUP
+  PLAYER_PAYMENT
+  SPONSORSHIP_INCOME
+  EXPENSE_REF
+  EXPENSE_PITCH
+  EXPENSE_LEAGUE
+  EXPENSE_KIT
+  EXPENSE_OTHER
+}
+
+enum LedgerStatus {
+  POSTED
+  PENDING_VERIFICATION
+  VOIDED
+}
+
+enum PaymentProvider {
+  MANUAL_BANK
+  PAYMENT_LINK
+  CASH
+  STRIPE
+  OPEN_BANKING
+}
+
+enum LeagueSourceProvider {
+  MANUAL_PASTE
+  CSV_IMPORT
+  FA_FULL_TIME
+  GOALS
+  POWERLEAGUE
+  ICAL_FEED
+  PARTNER_API
+}
+
+model User {
+  id           String           @id @default(cuid())
+  email        String           @unique
+  name         String
+  passwordHash String
+  phone        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  ownedClubs   Club[]           @relation("ClubOwner")
+  clubMembers  ClubMembership[]
+  squadProfiles SquadMember[]
+  motmVotesCast MotmVote[]      @relation("MotmVoter")
+}
+
+model Club {
+  id          String           @id @default(cuid())
+  name        String
+  slug        String           @unique
+  shortName    String?
+  badgeDataUrl String?
+  primaryHex   String           @default("#059669")
+  secondaryHex String          @default("#ffffff")
+  ownerId     String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  owner       User             @relation("ClubOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  memberships ClubMembership[]
+  teams       Team[]
+}
+
+model ClubMembership {
+  id        String   @id @default(cuid())
+  clubId    String
+  userId    String
+  isAdmin   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  club      Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+}
+
+model Team {
+  id                       String          @id @default(cuid())
+  clubId                   String
+  name                     String
+  slug                     String          @unique
+  format                   MatchFormat     @default(ELEVEN_A_SIDE)
+  defaultDurationMins      Int             @default(90)
+  badgeDataUrl             String?
+  kitPattern               KitPattern      @default(SOLID)
+  primaryKitHex            String          @default("#059669")
+  secondaryKitHex          String          @default("#ffffff")
+  homeVenue                String?
+  inviteToken              String          @unique
+
+  // Match Fee Configuration (all values strictly integer pence)
+  matchFeeMode             MatchFeeMode    @default(FLAT_MATCH_FEE)
+  starterFeePence          Int             @default(700)
+  subPlayedFeePence        Int             @default(400)
+  unusedSubFeePence        Int             @default(0)
+  concessionFeePence       Int             @default(400)
+  guestFeePence            Int             @default(800)
+  defaultPitchCostPence    Int             @default(6800)
+  pitchSplitRoundUpPence   Int             @default(50)
+  debtAlertThresholdPence  Int             @default(2500)
+
+  // Manual Payment Details & Future Stripe Connect readiness
+  bankAccountName          String?
+  bankSortCode             String?
+  bankAccountNumber        String?
+  paymentLinkUrl           String?
+  stripeConnectedAccountId String?
+
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  club                     Club            @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  squad                    SquadMember[]
+  seasons                  Season[]
+  fineTariffs              FineTariff[]
+  ledgerEntries            LedgerEntry[]
+  leagueSources            LeagueDataSource[]
+  leagueSyncLogs           LeagueSyncLog[]
+
+  @@index([clubId])
+}
+
+model SquadMember {
+  id                 String           @id @default(cuid())
+  teamId             String
+  userId             String?
+  displayName        String
+  email              String?
+  phone              String?
+  shirtNumber        Int?
+  preferredGroup     PositionGroup    @default(MID)
+  preferredSlot      String           @default("CM")
+  role               SquadRole        @default(PLAYER)
+  isTreasurer        Boolean          @default(false)
+  isFineMaster       Boolean          @default(false)
+  memberType         MemberType       @default(SQUAD)
+  feeExemptionType   FeeExemptionType @default(STANDARD)
+  seasonSubTierId    String?
+  claimCode          String           @unique
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  team               Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user               User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  seasonSubTier      SeasonSubTier?   @relation(fields: [seasonSubTierId], references: [id], onDelete: SetNull)
+
+  availabilities     Availability[]
+  selections         MatchdaySelection[]
+  lineupSlots        LineupSlot[]
+  appearances        AppearanceStat[]
+  ledgerEntries      LedgerEntry[]
+  motmVotesReceived  MotmVote[]       @relation("MotmCandidate")
+
+  @@unique([teamId, userId])
+  @@index([teamId])
+}
+
+model Season {
+  id           String          @id @default(cuid())
+  teamId       String
+  name         String
+  isActive     Boolean         @default(true)
+  startDate    DateTime
+  endDate      DateTime?
+  createdAt    DateTime        @default(now())
+
+  team         Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  competitions Competition[]
+  subTiers     SeasonSubTier[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([teamId])
+}
+
+model SeasonSubTier {
+  id          String        @id @default(cuid())
+  seasonId    String
+  name        String
+  description String?
+  amountPence Int
+  exemptWeeklyMatchFee Boolean @default(false)
+  createdAt   DateTime      @default(now())
+
+  season      Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  members     SquadMember[]
+
+  @@index([seasonId])
+}
+
+model Competition {
+  id             String             @id @default(cuid())
+  seasonId       String
+  name           String
+  type           CompetitionType    @default(LEAGUE)
+  externalTeamAlias String?
+  createdAt      DateTime           @default(now())
+
+  season         Season             @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  fixtures       Fixture[]
+  standings      LeagueStandingRow[]
+  divisionResults LeagueDivisionResult[]
+  leagueSources  LeagueDataSource[]
+  syncLogs       LeagueSyncLog[]
+
+  @@index([seasonId])
+}
+
+model Fixture {
+  id                     String              @id @default(cuid())
+  competitionId          String
+  opponent               String
+  venueType              FixtureVenueType    @default(HOME)
+  venueName              String?
+  kickoffAt              DateTime
+  rsvpCutoffAt           DateTime?
+  status                 FixtureStatus       @default(SCHEDULED)
+  lineupVisibility       LineupVisibility    @default(DRAFT)
+  durationMins           Int                 @default(90)
+
+  // Score (from our team's perspective)
+  teamGoals              Int?
+  opponentGoals          Int?
+
+  // Per-match fee overrides (strictly integer pence)
+  matchFeeModeOverride   MatchFeeMode?
+  pitchCostOverridePence Int?
+
+  // Post-match MOTM Poll
+  motmPollOpen           Boolean             @default(false)
+  motmPollClosesAt       DateTime?
+  motmWinnerMemberId     String?
+  notes                  String?
+  externalFixtureKey     String?
+
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  competition            Competition         @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  availabilities         Availability[]
+  selections             MatchdaySelection[]
+  lineupPeriods          LineupPeriod[]
+  appearances            AppearanceStat[]
+  motmVotes              MotmVote[]
+  ledgerEntries          LedgerEntry[]
+
+  @@index([competitionId, kickoffAt])
+}
+
+model Availability {
+  id            String      @id @default(cuid())
+  fixtureId     String
+  squadMemberId String
+  status        RsvpStatus
+  note          String?
+  updatedAt     DateTime    @updatedAt
+
+  fixture       Fixture     @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  squadMember   SquadMember @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([fixtureId, squadMemberId])
+}
+
+model MatchdaySelection {
+  id            String      @id @default(cuid())
+  fixtureId     String
+  squadMemberId String
+  isSelected    Boolean     @default(true)
+  selectionNote String?
+  createdAt     DateTime    @default(now())
+
+  fixture       Fixture     @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  squadMember   SquadMember @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([fixtureId, squadMemberId])
+}
+
+model LineupPeriod {
+  id            String       @id @default(cuid())
+  fixtureId     String
+  label         String       @default("Starting XI")
+  periodOrder   Int          @default(0)
+  formationCode String       @default("4-3-3")
+  rotationNotes String?
+  createdAt     DateTime     @default(now())
+
+  fixture       Fixture      @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  slots         LineupSlot[]
+
+  @@index([fixtureId, periodOrder])
+}
+
+model LineupSlot {
+  id               String        @id @default(cuid())
+  lineupPeriodId   String
+  squadMemberId    String
+  isBench          Boolean       @default(false)
+  benchOrder       Int?
+  slotCode         String        @default("CM")
+  positionGroup    PositionGroup @default(MID)
+  // Pitch coordinates stored as integer basis points (0..10000 = 0.00%..100.00%) to avoid floats
+  pitchXPermille   Int           @default(500)
+  pitchYPermille   Int           @default(500)
+  shirtNumber      Int?
+  isCaptain        Boolean       @default(false)
+  isGoalkeeper     Boolean       @default(false)
+  isPenaltyTaker   Boolean       @default(false)
+  isLeftCorner     Boolean       @default(false)
+  isRightCorner    Boolean       @default(false)
+  isFreeKickTaker  Boolean       @default(false)
+  tacticalNote     String?
+
+  lineupPeriod     LineupPeriod  @relation(fields: [lineupPeriodId], references: [id], onDelete: Cascade)
+  squadMember      SquadMember   @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([lineupPeriodId, squadMemberId])
+}
+
+model AppearanceStat {
+  id               String         @id @default(cuid())
+  fixtureId        String
+  squadMemberId    String
+  appearanceType   AppearanceType @default(STARTER)
+  // Finalized position played derived from post-match lineup for position-filtered stats
+  startingSlot     String?
+  positionGroup    PositionGroup?
+  minutesPlayed    Int            @default(0)
+  goals            Int            @default(0)
+  assists          Int            @default(0)
+  cleanSheet       Boolean        @default(false)
+  yellowCards      Int            @default(0)
+  redCards         Int            @default(0)
+  sinBins          Int            @default(0)
+  isMotm           Boolean        @default(false)
+  matchFeeEntryId  String?        @unique
+  swappedForMemberId String?
+  updatedAt        DateTime       @updatedAt
+
+  fixture          Fixture        @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  squadMember      SquadMember    @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
+  matchFeeEntry    LedgerEntry?   @relation("AppearanceMatchFee", fields: [matchFeeEntryId], references: [id], onDelete: SetNull)
+
+  @@unique([fixtureId, squadMemberId])
+  @@index([squadMemberId, positionGroup])
+}
+
+model MotmVote {
+  id                String      @id @default(cuid())
+  fixtureId         String
+  voterUserId       String
+  candidateMemberId String
+  createdAt         DateTime    @default(now())
+
+  fixture           Fixture     @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  voter             User        @relation("MotmVoter", fields: [voterUserId], references: [id], onDelete: Cascade)
+  candidate         SquadMember @relation("MotmCandidate", fields: [candidateMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([fixtureId, voterUserId])
+}
+
+model FineTariff {
+  id              String        @id @default(cuid())
+  teamId          String
+  title           String
+  description     String?
+  amountPence     Int
+  isNoShowDefault Boolean       @default(false)
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now())
+
+  team            Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  ledgerEntries   LedgerEntry[]
+
+  @@index([teamId])
+}
+
+model LedgerEntry {
+  id                    String           @id @default(cuid())
+  teamId                String
+  squadMemberId         String?
+  fixtureId             String?
+  seasonId              String?
+  fineTariffId          String?
+  kind                  LedgerEntryKind
+  category              LedgerCategory
+  status                LedgerStatus     @default(POSTED)
+  // Strictly non-negative integer pence (e.g. £7.50 = 750)
+  amountPence           Int
+  title                 String
+  note                  String?
+  voidReason            String?
+  reassignedFromEntryId String?
+
+  // Payment & future Stripe / Open Banking fields
+  paymentProvider       PaymentProvider?
+  paymentReference      String?
+  externalPaymentId     String?
+  externalWebhookStatus String?
+
+  occurredAt            DateTime         @default(now())
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  team                  Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  squadMember           SquadMember?     @relation(fields: [squadMemberId], references: [id], onDelete: SetNull)
+  fixture               Fixture?         @relation(fields: [fixtureId], references: [id], onDelete: SetNull)
+  season                Season?          @relation(fields: [seasonId], references: [id], onDelete: SetNull)
+  fineTariff            FineTariff?      @relation(fields: [fineTariffId], references: [id], onDelete: SetNull)
+  appearanceStat        AppearanceStat?  @relation("AppearanceMatchFee")
+
+  @@index([teamId, status, occurredAt])
+  @@index([squadMemberId, status])
+  @@index([fixtureId])
+}
+
+model LeagueDataSource {
+  id                String               @id @default(cuid())
+  teamId            String
+  competitionId     String
+  provider          LeagueSourceProvider @default(FA_FULL_TIME)
+  sourceUrl         String?
+  icalFeedUrl       String?
+  divisionCode      String?
+  teamAlias         String?
+  faSnippetCode     String?
+  syncApiKey        String?              @unique
+  autoSyncEnabled   Boolean              @default(true)
+  syncIntervalHours Int                  @default(6)
+  lastSyncedAt      DateTime?
+  lastSyncStatus    String?
+  lastSyncNote      String?
+  createdAt         DateTime             @default(now())
+
+  team              Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  competition       Competition          @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@index([competitionId])
+}
+
+model LeagueDivisionResult {
+  id              String      @id @default(cuid())
+  competitionId   String
+  dateLabel       String?
+  playedAt        DateTime?
+  homeTeam        String
+  awayTeam        String
+  homeGoals       Int
+  awayGoals       Int
+  involvesOurTeam Boolean     @default(false)
+  externalKey     String
+  createdAt       DateTime    @default(now())
+
+  competition     Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, externalKey])
+  @@index([competitionId, createdAt])
+}
+
+model LeagueSyncLog {
+  id             String               @id @default(cuid())
+  teamId         String
+  competitionId  String
+  provider       LeagueSourceProvider
+  triggerType    String
+  status         String
+  standingsCount Int                  @default(0)
+  fixturesCount  Int                  @default(0)
+  resultsCount   Int                  @default(0)
+  message        String
+  createdAt      DateTime             @default(now())
+
+  team           Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  competition    Competition          @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@index([competitionId, createdAt])
+}
+
+model LeagueStandingRow {
+  id            String      @id @default(cuid())
+  competitionId String
+  position      Int
+  teamName      String
+  isOurTeam     Boolean     @default(false)
+  played        Int         @default(0)
+  won           Int         @default(0)
+  drawn         Int         @default(0)
+  lost          Int         @default(0)
+  goalsFor      Int         @default(0)
+  goalsAgainst  Int         @default(0)
+  goalDiff      Int         @default(0)
+  points        Int         @default(0)
+  form          String?
+  updatedAt     DateTime    @updatedAt
+
+  competition   Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, teamName])
+  @@index([competitionId, position])
+}
