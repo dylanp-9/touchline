@@ -1,11 +1,10 @@
 import Link from "next/link";
 import {
-  Shield,
   Plus,
   LogOut,
-  LayoutDashboard,
+  Home,
   Users,
-  Palette,
+  Settings,
   Calendar,
   Wallet,
   BarChart3,
@@ -58,38 +57,37 @@ export function AppShell({
     themeTeam?.secondaryKitHex
   );
 
+  const base = activeTeam ? `/teams/${activeTeam.slug}` : "";
+  const primaryTabs = [
+    { key: "overview", href: base, label: "Home", icon: Home },
+    { key: "fixtures", href: `${base}/fixtures`, label: "Fixtures", icon: Calendar },
+    { key: "squad", href: `${base}/squad`, label: "Squad", icon: Users },
+    { key: "finances", href: `${base}/finances`, label: "Money", icon: Wallet },
+    { key: "stats", href: `${base}/stats`, label: "Stats", icon: BarChart3 },
+  ] as const;
+  const secondaryTabs = [
+    { key: "league", href: `${base}/league`, label: "League", icon: Trophy },
+    { key: "settings", href: `${base}/settings`, label: "Team settings", icon: Settings },
+  ] as const;
+
   return (
     <div
       style={themeStyle}
-      className="team-stadium-glow min-h-screen bg-slate-950 text-slate-100 transition-colors duration-300"
+      className="team-stadium-glow min-h-screen bg-ink-950 text-slate-100"
     >
-      {/* Dynamic Kit-Colour Top Stadium Ribbon */}
-      <div
-        className="h-1 w-full"
-        style={{
-          background: themeTeam
-            ? `linear-gradient(90deg, ${themeTeam.primaryKitHex} 0%, ${themeTeam.secondaryKitHex} 50%, ${themeTeam.primaryKitHex} 100%)`
-            : undefined,
-        }}
-      />
-
-      <header className="sticky top-0 z-30 border-b border-team-accent/20 bg-slate-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
+      {/* Slim top bar */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link
               href="/dashboard"
-              className="flex shrink-0 items-center gap-2.5"
+              className="shrink-0 font-display text-xl font-bold uppercase tracking-wide text-white"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-team-accent/20 ring-1 ring-team-accent/45">
-                <Shield className="h-4 w-4 text-team-text" />
-              </div>
-              <span className="text-base font-bold tracking-tight text-white">
-                Touchline
-              </span>
+              Touchline
             </Link>
 
             {teams.length > 0 && (
-              <div className="hidden min-w-0 flex-1 items-center gap-1.5 overflow-x-auto border-l border-slate-800 pl-4 md:flex">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar border-l border-white/[0.08] pl-3">
                 {teams.map((team) => {
                   const isActive = team.slug === activeTeamSlug;
                   const fmt = MATCH_FORMATS[team.format];
@@ -97,10 +95,11 @@ export function AppShell({
                     <Link
                       key={team.id}
                       href={`/teams/${team.slug}`}
-                      className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1 text-xs font-medium transition ${
+                      title={`${team.name} (${fmt.shortBadge})`}
+                      className={`press inline-flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-xs font-semibold transition ${
                         isActive
-                          ? "bg-team-accent/20 text-white ring-1 ring-team-accent/60"
-                          : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                          ? "bg-team-accent/15 text-white"
+                          : "text-slate-400 hover:text-white"
                       }`}
                     >
                       <TeamCrestBadge
@@ -111,9 +110,12 @@ export function AppShell({
                         kitPattern={team.kitPattern}
                         size="xs"
                       />
-                      <span className="max-w-[130px] truncate">{team.name}</span>
-                      <span className="rounded bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-bold uppercase text-team-text">
-                        {fmt.shortBadge}
+                      <span
+                        className={`max-w-[120px] truncate ${
+                          isActive ? "" : "hidden sm:inline"
+                        }`}
+                      >
+                        {team.name}
                       </span>
                     </Link>
                   );
@@ -122,156 +124,110 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Link
               href="/teams/new"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-team-accent px-3 py-1.5 text-xs font-bold text-team-ink shadow-sm transition hover:opacity-90"
+              title="New team"
+              className="press inline-flex h-8 items-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Team</span>
+              <span className="hidden sm:inline">New team</span>
             </Link>
-
-            <div className="hidden text-right lg:block">
-              <div className="max-w-[140px] truncate text-xs font-semibold text-white">
-                {user.name}
-              </div>
-              <div className="max-w-[140px] truncate text-[11px] text-slate-400">
-                {user.email}
-              </div>
-            </div>
-
             <form action={logoutAction} className="shrink-0">
               <button
                 type="submit"
-                title="Sign out"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+                title={`Sign out ${user.name}`}
+                className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sign out</span>
+                <LogOut className="h-4 w-4" />
               </button>
             </form>
           </div>
         </div>
 
-        {/* Mobile team switcher bar */}
-        {teams.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto border-t border-slate-900 px-4 py-2 md:hidden">
-            <Link
-              href="/dashboard"
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium ${
-                !activeTeamSlug
-                  ? "bg-slate-800 text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              All Teams
-            </Link>
-            {teams.map((team) => {
-              const isActive = team.slug === activeTeamSlug;
-              const fmt = MATCH_FORMATS[team.format];
-              return (
-                <Link
-                  key={team.id}
-                  href={`/teams/${team.slug}`}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
-                    isActive
-                      ? "bg-team-accent/20 text-white ring-1 ring-team-accent/50"
-                      : "bg-slate-900 text-slate-400"
-                  }`}
-                >
-                  <TeamCrestBadge
-                    teamName={team.name}
-                    badgeDataUrl={team.badgeDataUrl}
-                    primaryHex={team.primaryKitHex}
-                    secondaryHex={team.secondaryKitHex}
-                    kitPattern={team.kitPattern}
-                    size="xs"
-                  />
-                  <span>{team.name}</span>
-                  <span className="text-[10px] font-bold uppercase opacity-80">
-                    ({fmt.shortBadge})
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Active Team Sub-Navigation */}
+        {/* Desktop team nav */}
         {activeTeam && (
-          <div className="border-t border-team-accent/15 bg-slate-900/60">
-            <div className="mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 py-2 sm:px-6">
-              {(
-                [
-                  {
-                    key: "overview",
-                    href: `/teams/${activeTeam.slug}`,
-                    label: "Overview",
-                    icon: LayoutDashboard,
-                  },
-                  {
-                    key: "fixtures",
-                    href: `/teams/${activeTeam.slug}/fixtures`,
-                    label: "Fixtures & Lineups",
-                    icon: Calendar,
-                  },
-                  {
-                    key: "finances",
-                    href: `/teams/${activeTeam.slug}/finances`,
-                    label: "Team Pot, Fees & Fines",
-                    icon: Wallet,
-                  },
-                  {
-                    key: "stats",
-                    href: `/teams/${activeTeam.slug}/stats`,
-                    label: "Stats & MOTM",
-                    icon: BarChart3,
-                  },
-                  {
-                    key: "league",
-                    href: `/teams/${activeTeam.slug}/league`,
-                    label: "League Table",
-                    icon: Trophy,
-                  },
-                  {
-                    key: "squad",
-                    href: `/teams/${activeTeam.slug}/squad`,
-                    label: "Squad & Invite",
-                    icon: Users,
-                  },
-                  {
-                    key: "settings",
-                    href: `/teams/${activeTeam.slug}/settings`,
-                    label: "Kit & Badge",
-                    icon: Palette,
-                  },
-                ] as const
-              ).map((tab) => {
+          <nav className="hidden border-t border-white/[0.04] md:block">
+            <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 sm:px-6">
+              {[...primaryTabs, ...secondaryTabs].map((tab) => {
                 const Icon = tab.icon;
                 const isCurr = activeTab === tab.key;
                 return (
                   <Link
                     key={tab.key}
                     href={tab.href}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                      isCurr
-                        ? "bg-team-accent text-team-ink shadow-sm"
-                        : "text-slate-300 hover:bg-slate-800/90 hover:text-white"
+                    className={`relative inline-flex items-center gap-1.5 px-3 py-3 text-sm font-semibold transition ${
+                      isCurr ? "text-white" : "text-slate-400 hover:text-white"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    <Icon className="h-4 w-4" />
                     {tab.label}
+                    {isCurr && (
+                      <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-team-accent" />
+                    )}
                   </Link>
                 );
               })}
             </div>
+          </nav>
+        )}
+
+        {/* Mobile secondary links (league / settings) */}
+        {activeTeam && (
+          <div className="flex items-center justify-end gap-1 border-t border-white/[0.04] px-4 py-1.5 md:hidden">
+            {secondaryTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isCurr = activeTab === tab.key;
+              return (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  className={`press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    isCurr
+                      ? "bg-team-accent text-team-ink"
+                      : "text-slate-400"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </Link>
+              );
+            })}
           </div>
         )}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main
+        className={`mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 ${
+          activeTeam ? "pb-28 md:pb-8" : ""
+        }`}
+      >
         {children}
       </main>
+
+      {/* Mobile bottom tab bar */}
+      {activeTeam && (
+        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+          <div className="mx-auto grid max-w-md grid-cols-5">
+            {primaryTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isCurr = activeTab === tab.key;
+              return (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  className={`press flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    isCurr ? "text-team-text" : "text-slate-500"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={isCurr ? 2.4 : 1.8} />
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

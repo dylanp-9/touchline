@@ -5,40 +5,79 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --team-primary-rgb: 5 150 105;
+    /* Default accent (no team context): floodlight blue */
+    --team-primary-rgb: 79 124 255;
     --team-secondary-rgb: 255 255 255;
-    --team-accent-rgb: 5 150 105;
-    --team-text-rgb: 52 211 153;
+    --team-accent-rgb: 79 124 255;
+    --team-text-rgb: 150 176 255;
     --team-on-accent: #ffffff;
   }
 
   body {
-    @apply bg-slate-950 text-slate-100 antialiased;
+    @apply bg-ink-950 font-sans text-slate-100 antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
   }
 }
 
-/* Ambient stadium floodlight backdrop linked dynamically to active team kit colours */
+@layer components {
+  /* Press-scale micro-interaction for buttons and tappable rows */
+  button:not(:disabled),
+  .press {
+    @apply transition-transform duration-100 active:scale-95;
+  }
+
+  .num {
+    @apply font-display tabular-nums;
+  }
+
+  /* Modal / sheet panels slide up */
+  [role="dialog"],
+  .sheet {
+    @apply animate-slide-up;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Subtle kit-colour wash at the top of team pages */
 .team-stadium-glow {
+  background-image: radial-gradient(
+    ellipse 90% 360px at 50% -140px,
+    rgb(var(--team-primary-rgb) / 0.16),
+    transparent 70%
+  );
+}
+
+/* Full-bleed kit gradient for hero cards */
+.kit-hero {
   background-image:
-    radial-gradient(
-      ellipse 80% 420px at 50% -110px,
-      rgb(var(--team-primary-rgb) / 0.26),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 55% 280px at 85% -60px,
-      rgb(var(--team-secondary-rgb) / 0.12),
-      transparent 65%
+    linear-gradient(
+      135deg,
+      rgb(var(--team-primary-rgb) / 0.95) 0%,
+      rgb(var(--team-primary-rgb) / 0.55) 45%,
+      #16161a 100%
     );
 }
 
-/* Lush stadium grass stripes for the interactive visual lineup pitch */
+/* Grass stripes for the lineup pitch */
 .pitch-stripes {
   background-image: repeating-linear-gradient(
     0deg,
-    #065f46 0px,
-    #065f46 42px,
-    #047857 42px,
-    #047857 84px
+    #14532d 0px,
+    #14532d 42px,
+    #166534 42px,
+    #166534 84px
   );
 }
