@@ -229,3 +229,35 @@ export async function syncParsedLeagueBundleAction(payload: {
   revalidateLeaguePaths(payload.teamSlug);
   return { success: saved.summaryMessage };
 }
+
+export async function deleteDivisionResultAction(
+  teamId: string,
+  teamSlug: string,
+  competitionId: string,
+  resultId: string
+): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can delete division results." };
+  }
+
+  const comp = await verifyCompetitionBelongsToTeam(competitionId, teamId);
+  if (!comp) {
+    return { error: "Competition does not belong to this team." };
+  }
+
+  const deleted = await prisma.leagueDivisionResult.deleteMany({
+    where: {
+      id: resultId,
+      competitionId,
+    },
+  });
+
+  if (deleted.count === 0) {
+    return { error: "Result not found or already deleted." };
+  }
+
+  revalidateLeaguePaths(teamSlug);
+  return { success: "Division result deleted." };
+}

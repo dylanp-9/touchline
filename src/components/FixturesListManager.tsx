@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   Plus,
@@ -13,8 +14,12 @@ import {
   Lock,
   CheckCircle2,
   X,
+  Trash2,
 } from "lucide-react";
-import { createFixtureAction } from "@/app/actions/fixtures";
+import {
+  createFixtureAction,
+  deleteMatchResultAction,
+} from "@/app/actions/fixtures";
 import type {
   CompetitionType,
   FixtureStatus,
@@ -66,11 +71,28 @@ export function FixturesListManager({
   fixtures: FixtureSummaryCard[];
   canManage: boolean;
 }) {
+  const router = useRouter();
   const [state, action, isPending] = useActionState(createFixtureAction, null);
   const [showCreate, setShowCreate] = useState(fixtures.length === 0 && canManage);
   const [compMode, setCompMode] = useState<"existing" | "new">(
     competitions.length > 0 ? "existing" : "new"
   );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, startDeleteTransition] = useTransition();
+
+  const handleDeleteResult = (fixtureId: string) => {
+    setDeleteError(null);
+    startDeleteTransition(async () => {
+      const res = await deleteMatchResultAction(teamId, teamSlug, fixtureId);
+      if (res.error) {
+        setDeleteError(res.error);
+      } else {
+        setConfirmDeleteId(null);
+        router.refresh();
+      }
+    });
+  };
 
   const upcoming = fixtures.filter((f) => f.status !== "COMPLETED");
   const completed = fixtures.filter((f) => f.status === "COMPLETED");
@@ -481,10 +503,15 @@ export function FixturesListManager({
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">
             Completed Results ({completed.length})
           </h2>
+          {deleteError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+              {deleteError}
+            </div>
+          )}
           {completed.map((fix) => (
             <div
               key={fix.id}
-              className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
             >
               <div>
                 <div className="text-xs text-slate-400">
@@ -494,7 +521,7 @@ export function FixturesListManager({
                   vs {fix.opponent}
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="rounded-xl bg-slate-800 px-3 py-1.5 text-sm font-black text-white">
                   {fix.teamGoals ?? 0} – {fix.opponentGoals ?? 0}
                 </span>
@@ -504,6 +531,37 @@ export function FixturesListManager({
                 >
                   View Match
                 </Link>
+                {canManage &&
+                  (confirmDeleteId === fix.id ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => handleDeleteResult(fix.id)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {isDeleting ? "Deleting..." : "Confirm Delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(fix.id)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete Result
+                    </button>
+                  ))}
               </div>
             </div>
           ))}

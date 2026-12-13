@@ -115,10 +115,68 @@ export async function persistLeagueSyncBundle(
   }
 
   // 2. Upsert Upcoming Fixtures (updates kickoffAt/venueName if league rescheduled!)
+  // If a fixture row includes a competitionName (e.g. from CSV Date,Time,Home,Away,Venue,Competition),
+  // match or create that competition inside the same season; otherwise default to params.competitionId.
+  let seasonCompetitions: Array<{ id: string; name: string }> | null = null;
+  let activeSeasonId: string | null = null;
+
+  const resolveFixtureCompetitionId = async (
+    competitionName?: string | null
+  ): Promise<string> => {
+    const cleanName = competitionName?.trim();
+    if (!cleanName) return params.competitionId;
+
+    if (seasonCompetitions === null) {
+      const baseComp = await prisma.competition.findUnique({
+        where: { id: params.competitionId },
+        select: { seasonId: true },
+      });
+      activeSeasonId = baseComp?.seasonId ?? null;
+      if (activeSeasonId) {
+        seasonCompetitions = await prisma.competition.findMany({
+          where: { seasonId: activeSeasonId },
+          select: { id: true, name: true },
+        });
+      } else {
+        seasonCompetitions = [];
+      }
+    }
+
+    const match = seasonCompetitions.find(
+      (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (match) return match.id;
+
+    if (!activeSeasonId) return params.competitionId;
+
+    const lower = cleanName.toLowerCase();
+    const inferredType =
+      lower.includes("cup") ||
+      lower.includes("trophy") ||
+      lower.includes("shield")
+        ? "CUP"
+        : lower.includes("friendly")
+        ? "FRIENDLY"
+        : "LEAGUE";
+
+    const createdComp = await prisma.competition.create({
+      data: {
+        seasonId: activeSeasonId,
+        name: cleanName,
+        type: inferredType,
+        externalTeamAlias: params.teamAlias ?? team.name,
+      },
+      select: { id: true, name: true },
+    });
+    seasonCompetitions.push(createdComp);
+    return createdComp.id;
+  };
+
   for (const fx of fixtures) {
+    const targetCompId = await resolveFixtureCompetitionId(fx.competitionName);
     const existing = await prisma.fixture.findFirst({
       where: {
-        competitionId: params.competitionId,
+        competitionId: targetCompId,
         externalFixtureKey: fx.externalFixtureKey,
       },
     });
@@ -137,7 +195,7 @@ export async function persistLeagueSyncBundle(
     } else {
       await prisma.fixture.create({
         data: {
-          competitionId: params.competitionId,
+          competitionId: targetCompId,
           opponent: fx.opponent,
           venueType: fx.venueType,
           venueName: fx.venueName,

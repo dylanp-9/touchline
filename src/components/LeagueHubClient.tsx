@@ -18,6 +18,7 @@ import {
   History,
   Play,
   Trophy,
+  Trash2,
 } from "lucide-react";
 import {
   LEAGUE_PROVIDER_META,
@@ -26,6 +27,7 @@ import {
   SAMPLE_ICAL_TEXT,
   SAMPLE_RESULTS_TEXT,
   computeStandingsFromResults,
+  detectSmartImportKind,
   parseDivisionResultsText,
   parseFixturesText,
   parseIcalFixtures,
@@ -34,6 +36,7 @@ import {
   type ParsedStandingRow,
 } from "@/lib/league-sync";
 import {
+  deleteDivisionResultAction,
   rotateLeagueSyncApiKeyAction,
   runAutomatedPullNowAction,
   saveLeagueSourceConfigAction,
@@ -72,7 +75,7 @@ export interface CompetitionLeagueData {
     lastSyncNote: string | null;
   };
   standings: ParsedStandingRow[];
-  divisionResults: ParsedDivisionResultRow[];
+  divisionResults: Array<ParsedDivisionResultRow & { id: string }>;
   syncLogs: SyncLogItem[];
 }
 
@@ -145,6 +148,7 @@ export function LeagueHubClient({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isTestingApi, setIsTestingApi] = useState(false);
+  const [confirmDeleteResultId, setConfirmDeleteResultId] = useState<string | null>(null);
 
   const bookmarkletAnchorRef = useRef<HTMLAnchorElement | null>(null);
 
@@ -200,20 +204,6 @@ export function LeagueHubClient({
     if (!rawPaste.trim()) {
       return { standings: [], fixtures: [], results: [] };
     }
-    if (importKind === "standings") {
-      return {
-        standings: parseStandingsText(rawPaste, aliases),
-        fixtures: [],
-        results: [],
-      };
-    }
-    if (importKind === "fixtures") {
-      return {
-        standings: [],
-        fixtures: parseFixturesText(rawPaste, aliases),
-        results: [],
-      };
-    }
     if (importKind === "ical") {
       return {
         standings: [],
@@ -221,14 +211,47 @@ export function LeagueHubClient({
         results: [],
       };
     }
-    // results
-    const res = parseDivisionResultsText(rawPaste, aliases);
+    if (importKind === "fixtures") {
+      return {
+        standings: [],
+        fixtures: parseFixturesText(rawPaste, aliases),
+        results: parseDivisionResultsText(rawPaste, aliases),
+      };
+    }
+    if (importKind === "results") {
+      const res = parseDivisionResultsText(rawPaste, aliases);
+      const fx = parseFixturesText(rawPaste, aliases);
+      return {
+        standings: deriveTableFromResults
+          ? computeStandingsFromResults(res, aliases)
+          : [],
+        fixtures: fx,
+        results: res,
+      };
+    }
+    // standings tab: parse standings first; if 0 standings rows, auto-detect iCal / fixtures / results
+    const st = parseStandingsText(rawPaste, aliases);
+    if (st.length > 0) {
+      return {
+        standings: st,
+        fixtures: [],
+        results: [],
+      };
+    }
+    if (
+      rawPaste.includes("BEGIN:VCALENDAR") ||
+      rawPaste.includes("BEGIN:VEVENT")
+    ) {
+      return {
+        standings: [],
+        fixtures: parseIcalFixtures(rawPaste, aliases),
+        results: [],
+      };
+    }
     return {
-      standings: deriveTableFromResults
-        ? computeStandingsFromResults(res, aliases)
-        : [],
-      fixtures: [],
-      results: res,
+      standings: [],
+      fixtures: parseFixturesText(rawPaste, aliases),
+      results: parseDivisionResultsText(rawPaste, aliases),
     };
   }, [rawPaste, importKind, aliases, deriveTableFromResults]);
 
@@ -322,6 +345,24 @@ export function LeagueHubClient({
     });
   };
 
+  const handleDeleteDivisionResult = (resultId: string) => {
+    startTransition(async () => {
+      const res = await deleteDivisionResultAction(
+        teamId,
+        teamSlug,
+        activeComp.id,
+        resultId
+      );
+      if (res.error) {
+        setToast({ kind: "err", text: res.error });
+      } else {
+        setConfirmDeleteResultId(null);
+        setToast({ kind: "ok", text: res.success ?? "Division result deleted." });
+        router.refresh();
+      }
+    });
+  };
+
   const handleCommitSmartImport = () => {
     startTransition(async () => {
       const res = await syncParsedLeagueBundleAction({
@@ -339,6 +380,7 @@ export function LeagueHubClient({
       } else {
         setToast({ kind: "ok", text: res.success ?? "Synced!" });
         setRawPaste("");
+        router.refresh();
       }
     });
   };
@@ -652,22 +694,59 @@ export function LeagueHubClient({
           <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {activeComp.divisionResults.map((res) => (
               <div
-                key={res.externalKey}
-                className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-xs ${
+                key={res.id}
+                className={`flex flex-col gap-2 rounded-xl border p-3 text-xs ${
                   res.involvesOurTeam
                     ? "border-team-accent/45 bg-team-accent/10"
                     : "border-slate-800 bg-slate-950/75"
                 }`}
               >
-                <div className="min-w-0 flex-1 text-right font-semibold text-slate-200 truncate">
-                  {res.homeTeam}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 text-right font-semibold text-slate-200 truncate">
+                    {res.homeTeam}
+                  </div>
+                  <div className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-black text-white ring-1 ring-slate-800">
+                    {res.homeGoals} – {res.awayGoals}
+                  </div>
+                  <div className="min-w-0 flex-1 font-semibold text-slate-200 truncate">
+                    {res.awayTeam}
+                  </div>
                 </div>
-                <div className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-black text-white ring-1 ring-slate-800">
-                  {res.homeGoals} – {res.awayGoals}
-                </div>
-                <div className="min-w-0 flex-1 font-semibold text-slate-200 truncate">
-                  {res.awayTeam}
-                </div>
+                {(res.dateLabel || canManage) && (
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[11px] text-slate-400">
+                    <span>{res.dateLabel ?? ""}</span>
+                    {canManage &&
+                      (confirmDeleteResultId === res.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleDeleteDivisionResult(res.id)}
+                            className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => setConfirmDeleteResultId(null)}
+                            className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-slate-700"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteResultId(res.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete Result
+                        </button>
+                      ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1076,13 +1155,16 @@ export function LeagueHubClient({
                         const f = e.target.files?.[0];
                         if (!f) return;
                         const txt = await f.text();
-                        if (
+                        const detected =
                           f.name.endsWith(".ics") ||
                           txt.includes("BEGIN:VCALENDAR")
-                        ) {
-                          setImportKind("ical");
+                            ? "ical"
+                            : detectSmartImportKind(txt, aliases);
+                        if (detected) {
+                          setImportKind(detected);
                         }
                         setRawPaste(txt);
+                        e.target.value = "";
                       }}
                       className="hidden"
                     />
@@ -1128,38 +1210,86 @@ export function LeagueHubClient({
                 rows={6}
                 value={rawPaste}
                 onChange={(e) => setRawPaste(e.target.value)}
-                placeholder="Paste copied rows, HTML <table>, CSV export, or iCal VEVENT feed..."
+                placeholder="Paste standings, results, iCal, or a fixture CSV (Date, Time, Home Team, Away Team, Venue, Competition)..."
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-team-accent focus:outline-none"
               />
 
               {totalPreviewItems > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-4">
-                  <div className="text-xs font-bold text-emerald-300">
-                    Ready to sync:{" "}
-                    {[
-                      parsedPreview.standings.length > 0
-                        ? `${parsedPreview.standings.length} standings rows`
-                        : "",
-                      parsedPreview.fixtures.length > 0
-                        ? `${parsedPreview.fixtures.length} fixtures`
-                        : "",
-                      parsedPreview.results.length > 0
-                        ? `${parsedPreview.results.length} division results`
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" + ")}
+                <div className="space-y-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs font-bold text-emerald-300">
+                      Ready to sync:{" "}
+                      {[
+                        parsedPreview.standings.length > 0
+                          ? `${parsedPreview.standings.length} standings rows`
+                          : "",
+                        parsedPreview.fixtures.length > 0
+                          ? `${parsedPreview.fixtures.length} upcoming fixtures`
+                          : "",
+                        parsedPreview.results.length > 0
+                          ? `${parsedPreview.results.length} division results`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" + ")}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={handleCommitSmartImport}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      {isPending ? "Syncing..." : "Commit Sync to Database"}
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={handleCommitSmartImport}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow"
-                  >
-                    <CalendarPlus className="h-3.5 w-3.5" />
-                    {isPending ? "Syncing..." : "Commit Sync to Database"}
-                  </button>
+                  {parsedPreview.fixtures.length > 0 && (
+                    <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="border-b border-slate-800 text-slate-400">
+                          <tr>
+                            <th className="px-3 py-1.5">Kickoff</th>
+                            <th className="px-3 py-1.5">Match</th>
+                            <th className="px-3 py-1.5">H/A</th>
+                            <th className="px-3 py-1.5">Venue</th>
+                            <th className="px-3 py-1.5">Competition</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/70 text-slate-200">
+                          {parsedPreview.fixtures.slice(0, 8).map((fx) => (
+                            <tr key={fx.externalFixtureKey}>
+                              <td className="whitespace-nowrap px-3 py-1.5 text-slate-300">
+                                {fx.kickoffDisplay}
+                              </td>
+                              <td className="px-3 py-1.5 font-semibold text-white">
+                                {fx.homeTeam && fx.awayTeam
+                                  ? `${fx.homeTeam} vs ${fx.awayTeam}`
+                                  : `vs ${fx.opponent}`}
+                              </td>
+                              <td className="px-3 py-1.5">
+                                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold">
+                                  {fx.venueType}
+                                </span>
+                              </td>
+                              <td className="px-3 py-1.5 text-slate-400">
+                                {fx.venueName ?? "—"}
+                              </td>
+                              <td className="px-3 py-1.5 text-slate-300">
+                                {fx.competitionName ?? activeComp.name}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {parsedPreview.fixtures.length > 8 && (
+                        <div className="border-t border-slate-800 px-3 py-1.5 text-[11px] text-slate-400">
+                          + {parsedPreview.fixtures.length - 8} more upcoming fixtures
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

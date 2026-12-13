@@ -191,13 +191,73 @@ export async function deleteFixtureAction(formData: FormData) {
     throw new Error("Fixture not found on this team.");
   }
 
-  await prisma.fixture.delete({
-    where: { id: fixtureId },
-  });
+  await prisma.$transaction([
+    prisma.ledgerEntry.updateMany({
+      where: {
+        teamId,
+        fixtureId,
+        category: "MATCH_FEE",
+        status: "POSTED",
+      },
+      data: {
+        status: "VOIDED",
+        voidReason: "Match result deleted by manager",
+      },
+    }),
+    prisma.fixture.delete({
+      where: { id: fixtureId },
+    }),
+  ]);
 
+  revalidatePath("/dashboard");
   revalidatePath(`/teams/${teamSlug}`);
   revalidatePath(`/teams/${teamSlug}/fixtures`);
+  revalidatePath(`/teams/${teamSlug}/stats`);
+  revalidatePath(`/teams/${teamSlug}/finances`);
   redirect(`/teams/${teamSlug}/fixtures`);
+}
+
+export async function deleteMatchResultAction(
+  teamId: string,
+  teamSlug: string,
+  fixtureId: string
+): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can delete match results." };
+  }
+
+  const fixture = await verifyFixtureBelongsToTeam(fixtureId, teamId);
+  if (!fixture) {
+    return { error: "Match result not found on this team." };
+  }
+
+  await prisma.$transaction([
+    prisma.ledgerEntry.updateMany({
+      where: {
+        teamId,
+        fixtureId,
+        category: "MATCH_FEE",
+        status: "POSTED",
+      },
+      data: {
+        status: "VOIDED",
+        voidReason: "Match result deleted by manager",
+      },
+    }),
+    prisma.fixture.delete({
+      where: { id: fixtureId },
+    }),
+  ]);
+
+  revalidatePath("/dashboard");
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/fixtures`);
+  revalidatePath(`/teams/${teamSlug}/stats`);
+  revalidatePath(`/teams/${teamSlug}/finances`);
+
+  return { success: "Match result deleted." };
 }
 
 export async function submitRsvpAction(formData: FormData) {

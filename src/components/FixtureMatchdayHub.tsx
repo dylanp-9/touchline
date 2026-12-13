@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Users, LayoutGrid, Wallet, ArrowLeft, Trash2, Trophy } from "lucide-react";
 import {
   AvailabilityAndSelectionTab,
@@ -17,7 +18,7 @@ import {
   type MotmPollStateData,
   type PostMatchInitialRow,
 } from "@/components/PostMatchWizardTab";
-import { deleteFixtureAction } from "@/app/actions/fixtures";
+import { deleteMatchResultAction } from "@/app/actions/fixtures";
 import type {
   FixtureStatus,
   KitPattern,
@@ -93,9 +94,26 @@ export function FixtureMatchdayHub({
   canManage: boolean;
   canSeeDebtAlerts: boolean;
 }) {
+  const router = useRouter();
   const [activeSubTab, setActiveSubTab] = useState<
     "rsvp" | "pitch" | "post-match"
   >(fixtureStatus === "COMPLETED" ? "post-match" : "pitch");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, startDeleteTransition] = useTransition();
+
+  const handleConfirmDelete = () => {
+    setDeleteError(null);
+    startDeleteTransition(async () => {
+      const res = await deleteMatchResultAction(teamId, teamSlug, fixtureId);
+      if (res.error) {
+        setDeleteError(res.error);
+      } else {
+        router.push(`/teams/${teamSlug}/fixtures`);
+        router.refresh();
+      }
+    });
+  };
 
   const lineupCandidates: LineupCandidatePlayer[] = squadPeople.map((p) => ({
     id: p.id,
@@ -127,22 +145,47 @@ export function FixtureMatchdayHub({
             Match Fees & Fines for This Game
           </Link>
 
-          {canManage && (
-            <form action={deleteFixtureAction}>
-              <input type="hidden" name="teamId" value={teamId} />
-              <input type="hidden" name="teamSlug" value={teamSlug} />
-              <input type="hidden" name="fixtureId" value={fixtureId} />
+          {canManage &&
+            (confirmDelete ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                  className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {isDeleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
               <button
-                type="submit"
+                type="button"
+                onClick={() => setConfirmDelete(true)}
                 className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete Fixture
+                {fixtureStatus === "COMPLETED"
+                  ? "Delete Result"
+                  : "Delete Fixture"}
               </button>
-            </form>
-          )}
+            ))}
         </div>
       </div>
+
+      {deleteError && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+          {deleteError}
+        </div>
+      )}
 
       {/* Matchday Header Banner */}
       <div className="rounded-2xl border border-team-accent/30 bg-gradient-to-br from-team-primary/15 via-slate-900 to-slate-900 p-5 sm:p-6">

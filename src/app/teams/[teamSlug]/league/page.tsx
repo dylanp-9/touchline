@@ -147,6 +147,7 @@ export default async function TeamLeaguePage({
         form: r.form,
       })),
       divisionResults: c.divisionResults.map((dr) => ({
+        id: dr.id,
         dateLabel: dr.dateLabel,
         playedIso: dr.playedAt?.toISOString() ?? null,
         homeTeam: dr.homeTeam,

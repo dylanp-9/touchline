@@ -19,8 +19,11 @@ export interface ParsedFixtureRow {
   kickoffIso: string;
   kickoffDisplay: string;
   opponent: string;
+  homeTeam?: string;
+  awayTeam?: string;
   venueType: FixtureVenueType;
   venueName: string | null;
+  competitionName?: string | null;
   externalFixtureKey: string;
 }
 
@@ -113,9 +116,10 @@ export const SAMPLE_FA_TABLE_TEXT = `Pos\tTeam\tP\tW\tD\tL\tGF\tGA\tGD\tPts\tFor
 7\tVictoria Arms Res\t8\t1\t2\t5\t9\t20\t-11\t5\tLDLLL
 8\tMillbrook Sporting\t8\t0\t2\t6\t6\t23\t-17\t2\tLLDLL`;
 
-export const SAMPLE_FIXTURES_TEXT = `2026-12-20, 10:30, Oakwood Rovers First, Crown & Anchor FC, Oakwood Rec Pitch 1
-2027-01-10, 10:30, Parkside United, Oakwood Rovers First, Parkside Playing Fields
-2027-01-17, 10:30, Oakwood Rovers First, Greenfield Albion, Oakwood Rec Pitch 1`;
+export const SAMPLE_FIXTURES_TEXT = `Date, Time, Home Team, Away Team, Venue, Competition
+2026-12-20, 10:30, Oakwood Rovers First, Crown & Anchor FC, Oakwood Rec Pitch 1, Sunday Premier Division
+2027-01-10, 10:30, Parkside United, Oakwood Rovers First, Parkside Playing Fields, Sunday Premier Division
+2027-01-17, 10:30, Oakwood Rovers First, Greenfield Albion, Oakwood Rec Pitch 1, County Challenge Cup`;
 
 export const SAMPLE_RESULTS_TEXT = `06/12/2026, Oakwood Rovers First, 3 - 0, Red Lion Athletic
 06/12/2026, Crown & Anchor FC, 2 - 2, Parkside United
@@ -188,6 +192,31 @@ function extractRowsFromHtmlFragment(html: string): string[][] {
   return rows;
 }
 
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
 function extractLinesFromHtmlOrText(raw: string): string[][] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
@@ -203,10 +232,10 @@ function extractLinesFromHtmlOrText(raw: string): string[][] {
 
   return lines.map((line) => {
     if (line.includes("\t")) {
-      return line.split("\t").map((c) => c.trim());
+      return line.split("\t").map((c) => c.trim().replace(/^"|"$/g, ""));
     }
     if (line.includes(",")) {
-      return line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      return splitCsvLine(line);
     }
     return line.split(/\s{2,}/).map((c) => c.trim());
   });
@@ -319,31 +348,121 @@ export function parseStandingsText(
   return parsed.sort((a, b) => a.position - b.position);
 }
 
-function parseFlexibleDate(dateStr: string, timeStr = "10:30"): Date | null {
-  const cleanDate = dateStr.trim();
-  const cleanTime = /^\d{1,2}:\d{2}$/.test(timeStr.trim())
-    ? timeStr.trim()
-    : "10:30";
+function normalizeTimeToken(raw?: string): string | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?$/);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  const mer = m[3];
+  if (mm < 0 || mm > 59) return null;
+  if (mer === "pm" && hh < 12) hh += 12;
+  if (mer === "am" && hh === 12) hh = 0;
+  if (hh < 0 || hh > 23) return null;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
 
-  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-    const d = new Date(`${cleanDate}T${cleanTime}:00`);
+function parseFlexibleDate(dateStr: string, timeStr = "10:30"): Date | null {
+  const cleanDate = dateStr
+    .trim()
+    .replace(/^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\.?,?\s+/i, "");
+  const cleanTime = normalizeTimeToken(timeStr) ?? "10:30";
+
+  const isoMatch = cleanDate.match(
+    /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s]+(\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm)?))?$/i
+  );
+  if (isoMatch) {
+    const year = isoMatch[1];
+    const month = isoMatch[2].padStart(2, "0");
+    const day = isoMatch[3].padStart(2, "0");
+    const t = normalizeTimeToken(isoMatch[4]) ?? cleanTime;
+    const d = new Date(`${year}-${month}-${day}T${t}:00`);
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
   const uk = cleanDate.match(
-    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}:\d{2}))?$/
+    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm)?))?$/i
   );
   if (uk) {
     const day = uk[1].padStart(2, "0");
     const month = uk[2].padStart(2, "0");
     const year = uk[3].length === 2 ? `20${uk[3]}` : uk[3];
-    const t = uk[4] ?? cleanTime;
+    const t = normalizeTimeToken(uk[4]) ?? cleanTime;
     const d = new Date(`${year}-${month}-${day}T${t}:00`);
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
+  // Natural date strings like "20 Dec 2026" or "20 December 2026 10:30"
   const parsed = new Date(`${cleanDate} ${cleanTime}`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+
+  const direct = new Date(cleanDate);
+  return Number.isNaN(direct.getTime()) ? null : direct;
+}
+
+interface FixtureColumnMap {
+  dateIdx: number;
+  timeIdx: number;
+  homeIdx: number;
+  awayIdx: number;
+  venueIdx: number;
+  competitionIdx: number;
+  scoreIdx: number;
+  homeScoreIdx: number;
+  awayScoreIdx: number;
+}
+
+function detectFixtureHeaderMap(cells: string[]): FixtureColumnMap | null {
+  const norm = cells.map((c) => normalizeName(c));
+  const dateIdx = norm.findIndex(
+    (c) => c === "date" || c === "match date" || c === "kickoff date" || c === "date time" || c === "datetime" || c === "kickoff"
+  );
+  const timeIdx = norm.findIndex(
+    (c) => c === "time" || c === "ko" || c === "kick off" || c === "kickoff time" || c === "start time"
+  );
+  const homeIdx = norm.findIndex(
+    (c) => c === "home" || c === "home team" || c === "home club"
+  );
+  const awayIdx = norm.findIndex(
+    (c) => c === "away" || c === "away team" || c === "away club"
+  );
+  const venueIdx = norm.findIndex(
+    (c) => c === "venue" || c === "pitch" || c === "location" || c === "ground"
+  );
+  const competitionIdx = norm.findIndex(
+    (c) =>
+      c === "competition" ||
+      c === "comp" ||
+      c === "league" ||
+      c === "division" ||
+      c === "cup"
+  );
+  const scoreIdx = norm.findIndex(
+    (c) => c === "score" || c === "result" || c === "ft"
+  );
+  const homeScoreIdx = norm.findIndex(
+    (c) => c === "home score" || c === "home goals" || c === "h score" || c === "hg"
+  );
+  const awayScoreIdx = norm.findIndex(
+    (c) => c === "away score" || c === "away goals" || c === "a score" || c === "ag"
+  );
+
+  if (homeIdx !== -1 && awayIdx !== -1) {
+    return {
+      dateIdx: dateIdx !== -1 ? dateIdx : 0,
+      timeIdx,
+      homeIdx,
+      awayIdx,
+      venueIdx,
+      competitionIdx,
+      scoreIdx,
+      homeScoreIdx,
+      awayScoreIdx,
+    };
+  }
+  return null;
 }
 
 export function parseFixturesText(
@@ -352,35 +471,106 @@ export function parseFixturesText(
 ): ParsedFixtureRow[] {
   const grid = extractLinesFromHtmlOrText(raw);
   const results: ParsedFixtureRow[] = [];
+  let headerMap: FixtureColumnMap | null = null;
 
   for (const cells of grid) {
     if (cells.length < 3) continue;
+
+    const detectedHeader = detectFixtureHeaderMap(cells);
+    if (detectedHeader) {
+      headerMap = detectedHeader;
+      continue;
+    }
+
     const joined = cells.join(" ").toLowerCase();
     if (joined.includes("home") && joined.includes("away")) continue;
 
-    // Skip lines containing a completed score like "3 - 1" between teams
-    if (cells.some((c) => /^\d+\s*[-–:]\s*\d+$/.test(c.trim()))) continue;
-
-    let dateStr = cells[0];
+    let dateStr = "";
     let timeStr = "10:30";
     let home = "";
     let away = "";
     let venue: string | null = null;
+    let competitionName: string | null = null;
 
-    if (/^\d{1,2}:\d{2}$/.test(cells[1] ?? "")) {
-      timeStr = cells[1];
-      home = cells[2] ?? "";
-      away = cells[3] ?? "";
-      venue = cells[4] ?? null;
-    } else if (/^(v|vs|versus)$/i.test(cells[2] ?? "")) {
-      // [Date, Home, "v", Away, Venue?] (common on FA Full-Time & Spawtz!)
-      home = cells[1] ?? "";
-      away = cells[3] ?? "";
-      venue = cells[4] ?? null;
+    if (headerMap) {
+      // Skip rows that already have a completed score
+      if (
+        headerMap.scoreIdx !== -1 &&
+        /^\d+\s*[-–:]\s*\d+$/.test((cells[headerMap.scoreIdx] ?? "").trim())
+      ) {
+        continue;
+      }
+      if (
+        headerMap.homeScoreIdx !== -1 &&
+        headerMap.awayScoreIdx !== -1 &&
+        /^\d+$/.test((cells[headerMap.homeScoreIdx] ?? "").trim()) &&
+        /^\d+$/.test((cells[headerMap.awayScoreIdx] ?? "").trim())
+      ) {
+        continue;
+      }
+
+      dateStr = cells[headerMap.dateIdx] ?? "";
+      timeStr =
+        headerMap.timeIdx !== -1 ? cells[headerMap.timeIdx] || "10:30" : "10:30";
+      home = (cells[headerMap.homeIdx] ?? "").trim();
+      away = (cells[headerMap.awayIdx] ?? "").trim();
+      venue =
+        headerMap.venueIdx !== -1
+          ? (cells[headerMap.venueIdx] ?? "").trim() || null
+          : null;
+      competitionName =
+        headerMap.competitionIdx !== -1
+          ? (cells[headerMap.competitionIdx] ?? "").trim() || null
+          : null;
     } else {
-      home = cells[1] ?? "";
-      away = cells[2] ?? "";
-      venue = cells[3] ?? null;
+      // Skip lines containing a completed score like "3 - 1" between teams
+      if (
+        cells.some(
+          (c, idx) =>
+            idx > 1 && /^\d+\s*[-–]\s*\d+$/.test(c.trim())
+        )
+      ) {
+        continue;
+      }
+
+      dateStr = cells[0] ?? "";
+      const secondCell = (cells[1] ?? "").trim();
+      const secondIsTime =
+        Boolean(normalizeTimeToken(secondCell)) ||
+        secondCell === "" ||
+        /^(tbc|tbd)$/i.test(secondCell);
+
+      if (secondIsTime && cells.length >= 4) {
+        timeStr = normalizeTimeToken(secondCell) ?? "10:30";
+        if (/^(v|vs\.?|versus)$/i.test((cells[3] ?? "").trim())) {
+          home = (cells[2] ?? "").trim();
+          away = (cells[4] ?? "").trim();
+          venue = (cells[5] ?? "").trim() || null;
+          competitionName = (cells[6] ?? "").trim() || null;
+        } else {
+          home = (cells[2] ?? "").trim();
+          away = (cells[3] ?? "").trim();
+          venue = (cells[4] ?? "").trim() || null;
+          competitionName = (cells[5] ?? "").trim() || null;
+        }
+      } else if (/^(v|vs\.?|versus)$/i.test((cells[2] ?? "").trim())) {
+        // [Date, Home, "v", Away, Venue?, Competition?] (common on FA Full-Time & Spawtz!)
+        home = secondCell;
+        away = (cells[3] ?? "").trim();
+        venue = (cells[4] ?? "").trim() || null;
+        competitionName = (cells[5] ?? "").trim() || null;
+      } else if (/\s+(?:vs?\.?|versus)\s+/i.test(secondCell)) {
+        const vsParts = secondCell.split(/\s+(?:vs?\.?|versus)\s+/i);
+        home = (vsParts[0] ?? "").trim();
+        away = (vsParts.slice(1).join(" ") ?? "").trim();
+        venue = (cells[2] ?? "").trim() || null;
+        competitionName = (cells[3] ?? "").trim() || null;
+      } else {
+        home = secondCell;
+        away = (cells[2] ?? "").trim();
+        venue = (cells[3] ?? "").trim() || null;
+        competitionName = (cells[4] ?? "").trim() || null;
+      }
     }
 
     const dt = parseFlexibleDate(dateStr, timeStr);
@@ -389,12 +579,10 @@ export function parseFixturesText(
     const homeIsUs = matchesOurTeam(home, ourTeamAliases);
     const awayIsUs = matchesOurTeam(away, ourTeamAliases);
 
-    const venueType: FixtureVenueType = awayIsUs
+    const venueType: FixtureVenueType = awayIsUs && !homeIsUs
       ? "AWAY"
-      : homeIsUs
-      ? "HOME"
       : "HOME";
-    const opponent = awayIsUs ? home : away;
+    const opponent = awayIsUs && !homeIsUs ? home : away;
 
     const externalFixtureKey = `${dt.toISOString().slice(0, 10)}_${normalizeName(
       opponent
@@ -411,8 +599,11 @@ export function parseFixturesText(
         minute: "2-digit",
       })}`,
       opponent,
+      homeTeam: home,
+      awayTeam: away,
       venueType,
       venueName: venue || null,
+      competitionName: competitionName || null,
       externalFixtureKey,
     });
   }
@@ -432,10 +623,78 @@ export function parseDivisionResultsText(
 ): ParsedDivisionResultRow[] {
   const results: ParsedDivisionResultRow[] = [];
   const grid = extractLinesFromHtmlOrText(raw);
+  let headerMap: FixtureColumnMap | null = null;
 
   for (const cells of grid) {
-    const scoreIdx = cells.findIndex((c) =>
-      /^\d+\s*[-–:]\s*\d+$/.test(c.trim())
+    const detectedHeader = detectFixtureHeaderMap(cells);
+    if (detectedHeader) {
+      headerMap = detectedHeader;
+      continue;
+    }
+
+    // Header-mapped CSV with separate Home Score / Away Score or Score column
+    if (headerMap) {
+      const homeTeam = (cells[headerMap.homeIdx] ?? "").trim();
+      const awayTeam = (cells[headerMap.awayIdx] ?? "").trim();
+      const rawDate = (cells[headerMap.dateIdx] ?? "").trim() || null;
+      let homeGoals: number | null = null;
+      let awayGoals: number | null = null;
+
+      if (
+        headerMap.homeScoreIdx !== -1 &&
+        headerMap.awayScoreIdx !== -1 &&
+        /^\d+$/.test((cells[headerMap.homeScoreIdx] ?? "").trim()) &&
+        /^\d+$/.test((cells[headerMap.awayScoreIdx] ?? "").trim())
+      ) {
+        homeGoals = parseInt(cells[headerMap.homeScoreIdx].trim(), 10);
+        awayGoals = parseInt(cells[headerMap.awayScoreIdx].trim(), 10);
+      } else if (
+        headerMap.scoreIdx !== -1 &&
+        /^\d+\s*[-–:]\s*\d+$/.test((cells[headerMap.scoreIdx] ?? "").trim())
+      ) {
+        const parts = cells[headerMap.scoreIdx]
+          .trim()
+          .split(/[-–:]/)
+          .map((s) => parseInt(s.trim(), 10));
+        homeGoals = parts[0] ?? 0;
+        awayGoals = parts[1] ?? 0;
+      }
+
+      if (homeTeam && awayTeam && homeGoals !== null && awayGoals !== null) {
+        const parsedDt = rawDate ? parseFlexibleDate(rawDate) : null;
+        const dateLabel = parsedDt
+          ? parsedDt.toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "short",
+            })
+          : rawDate;
+
+        const involvesOurTeam =
+          matchesOurTeam(homeTeam, ourTeamAliases) ||
+          matchesOurTeam(awayTeam, ourTeamAliases);
+
+        const externalKey = `${dateLabel ?? "res"}_${normalizeName(
+          homeTeam
+        )}_${homeGoals}_${awayGoals}_${normalizeName(awayTeam)}`;
+
+        results.push({
+          dateLabel,
+          playedIso: parsedDt ? parsedDt.toISOString() : null,
+          homeTeam,
+          awayTeam,
+          homeGoals,
+          awayGoals,
+          involvesOurTeam,
+          externalKey,
+        });
+        continue;
+      }
+    }
+
+    const scoreIdx = cells.findIndex(
+      (c, idx) =>
+        idx >= 1 &&
+        /^\d+\s*[-–]\s*\d+$/.test(c.trim())
     );
 
     if (scoreIdx >= 1 && cells[scoreIdx + 1]) {
@@ -665,6 +924,42 @@ export function parseMultiTableWebPage(
     fixtures: parseFixturesText(htmlOrText, ourTeamAliases),
     results: parseDivisionResultsText(htmlOrText, ourTeamAliases),
   };
+}
+
+/**
+ * Auto-detects whether pasted/uploaded text or CSV is an iCal feed,
+ * standings table, division results list, or upcoming fixtures list.
+ */
+export function detectSmartImportKind(
+  raw: string,
+  ourTeamAliases: string[]
+): "ical" | "fixtures" | "results" | "standings" | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("BEGIN:VCALENDAR") || trimmed.includes("BEGIN:VEVENT")) {
+    return "ical";
+  }
+
+  const standings = parseStandingsText(trimmed, ourTeamAliases);
+  const fixtures = parseFixturesText(trimmed, ourTeamAliases);
+  const results = parseDivisionResultsText(trimmed, ourTeamAliases);
+
+  if (fixtures.length > 0 && fixtures.length >= results.length && standings.length === 0) {
+    return "fixtures";
+  }
+  if (results.length > 0 && results.length > fixtures.length && standings.length === 0) {
+    return "results";
+  }
+  if (standings.length > 0) {
+    return "standings";
+  }
+  if (fixtures.length > 0) {
+    return "fixtures";
+  }
+  if (results.length > 0) {
+    return "results";
+  }
+  return null;
 }
 
 /**
