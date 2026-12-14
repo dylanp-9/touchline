@@ -41,6 +41,7 @@ export interface TeamAccessContext {
   isTreasurer: boolean;
   isFineMaster: boolean;
   isPlayer: boolean;
+  isPendingApproval: boolean;
   memberId: string | null;
 }
 
@@ -70,6 +71,7 @@ export async function getUserTeamAccess(
           role: true,
           isTreasurer: true,
           isFineMaster: true,
+          claimStatus: true,
         },
       },
     },
@@ -87,6 +89,21 @@ export async function getUserTeamAccess(
     return null;
   }
 
+  const isPendingApproval =
+    !isClubOwnerOrAdmin && member?.claimStatus === "PENDING";
+
+  if (isPendingApproval) {
+    return {
+      isClubOwnerOrAdmin: false,
+      isManager: false,
+      isTreasurer: false,
+      isFineMaster: false,
+      isPlayer: false,
+      isPendingApproval: true,
+      memberId: member?.id ?? null,
+    };
+  }
+
   const isManager = isClubOwnerOrAdmin || member?.role === "MANAGER";
   const isTreasurer =
     isManager || member?.role === "TREASURER" || Boolean(member?.isTreasurer);
@@ -101,6 +118,7 @@ export async function getUserTeamAccess(
     isTreasurer,
     isFineMaster,
     isPlayer: Boolean(member),
+    isPendingApproval: false,
     memberId: member?.id ?? null,
   };
 }
@@ -182,7 +200,15 @@ export async function verifyMemberBelongsToTeam(
   if (!memberId || !teamId) return null;
   const member = await prisma.squadMember.findUnique({
     where: { id: memberId },
-    select: { id: true, teamId: true, userId: true, role: true, displayName: true },
+    select: {
+      id: true,
+      teamId: true,
+      userId: true,
+      role: true,
+      displayName: true,
+      claimStatus: true,
+      isSelfCreatedClaim: true,
+    },
   });
   if (!member || member.teamId !== teamId) {
     return null;

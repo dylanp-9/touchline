@@ -19,6 +19,7 @@ import {
 } from "@/lib/tokens";
 import { MATCH_FORMATS, derivePositionGroup } from "@/lib/formats";
 import { parsePoundsToPence } from "@/lib/money";
+import { normalizeNickname } from "@/lib/names";
 import { getUserTeamAccess, validateBadgeDataUrl } from "@/lib/permissions";
 import type { KitPattern, MatchFeeMode, MatchFormat } from "@prisma/client";
 
@@ -52,6 +53,7 @@ export async function registerAction(
   formData: FormData
 ) {
   const name = String(formData.get("name") ?? "").trim();
+  const nickname = normalizeNickname(formData.get("nickname"));
   const rawEmail = String(formData.get("email") ?? "");
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const password = String(formData.get("password") ?? "");
@@ -74,6 +76,7 @@ export async function registerAction(
   const user = await prisma.user.create({
     data: {
       name,
+      nickname,
       email,
       phone,
       passwordHash,
@@ -328,6 +331,7 @@ export async function createClubAndTeamAction(
       teamId: createdTeam.id,
       userId: user.id,
       displayName: user.name,
+      nickname: user.nickname,
       email: user.email,
       phone: user.phone,
       preferredSlot: managerPreferredSlot,

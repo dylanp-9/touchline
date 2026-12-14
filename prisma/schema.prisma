@@ -35,6 +35,12 @@ enum SquadRole {
   PLAYER
 }
 
+enum ClaimStatus {
+  UNCLAIMED
+  PENDING
+  APPROVED
+}
+
 enum MemberType {
   SQUAD
   GUEST
@@ -144,18 +150,21 @@ enum LeagueSourceProvider {
 }
 
 model User {
-  id           String           @id @default(cuid())
-  email        String           @unique
-  name         String
-  passwordHash String
-  phone        String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id                     String           @id @default(cuid())
+  email                  String           @unique
+  name                   String
+  nickname               String?
+  passwordHash           String
+  phone                  String?
+  passwordResetTokenHash String?          @unique
+  passwordResetExpiresAt DateTime?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
-  ownedClubs   Club[]           @relation("ClubOwner")
-  clubMembers  ClubMembership[]
-  squadProfiles SquadMember[]
-  motmVotesCast MotmVote[]      @relation("MotmVoter")
+  ownedClubs             Club[]           @relation("ClubOwner")
+  clubMembers            ClubMembership[]
+  squadProfiles          SquadMember[]
+  motmVotesCast          MotmVote[]       @relation("MotmVoter")
 }
 
 model Club {
@@ -239,6 +248,7 @@ model SquadMember {
   teamId             String
   userId             String?
   displayName        String
+  nickname           String?
   email              String?
   phone              String?
   shirtNumber        Int?
@@ -251,6 +261,8 @@ model SquadMember {
   feeExemptionType   FeeExemptionType @default(STANDARD)
   seasonSubTierId    String?
   claimCode          String           @unique
+  claimStatus        ClaimStatus      @default(APPROVED)
+  isSelfCreatedClaim Boolean          @default(false)
   isActive           Boolean          @default(true)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt

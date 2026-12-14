@@ -351,8 +351,12 @@ export async function castMotmVoteAction(
 ) {
   const user = await requireUser();
   const access = await getUserTeamAccess(user.id, teamId);
-  if (!access) {
-    return { error: "Only squad members can vote for Man of the Match." };
+  if (!access || access.isPendingApproval) {
+    return {
+      error: access?.isPendingApproval
+        ? "Your squad profile claim is awaiting manager approval."
+        : "Only squad members can vote for Man of the Match.",
+    };
   }
 
   const [fixture, candidate] = await Promise.all([

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   UserPlus,
@@ -14,16 +14,24 @@ import {
   X,
   Sparkles,
   KeyRound,
+  Check,
+  UserCheck,
+  Copy,
 } from "lucide-react";
 import {
   addSquadMemberAction,
+  approveSquadClaimAction,
+  rejectSquadClaimAction,
   removeSquadMemberAction,
   resetSquadMemberLoginAction,
   updateSquadMemberAction,
 } from "@/app/actions/squad";
+import { generatePlayerPasswordResetLinkAction } from "@/app/actions/password-reset";
 import { formatPence, formatPlayerBalance } from "@/lib/money";
+import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import type {
+  ClaimStatus,
   FeeExemptionType,
   KitPattern,
   MemberType,
@@ -34,7 +42,11 @@ import type {
 export interface SquadMemberRow {
   id: string;
   userId: string | null;
+  claimStatus: ClaimStatus;
+  claimedByName: string | null;
+  claimedByEmail: string | null;
   displayName: string;
+  nickname: string | null;
   email: string | null;
   phone: string | null;
   shirtNumber: number | null;
@@ -102,13 +114,45 @@ export function SquadRosterManager({
   );
   const [addMode, setAddMode] = useState<MemberType>("SQUAD");
   const [filterTab, setFilterTab] = useState<
-    "ALL" | "GK" | "DEF" | "MID" | "FWD" | "GUEST" | "UNCLAIMED"
+    "ALL" | "GK" | "DEF" | "MID" | "FWD" | "GUEST" | "UNCLAIMED" | "PENDING"
   >("ALL");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [resetLinkByMember, setResetLinkByMember] = useState<
+    Record<string, string>
+  >({});
+  const [copiedResetId, setCopiedResetId] = useState<string | null>(null);
+  const [isGeneratingReset, startResetTransition] = useTransition();
+
+  const handleGenerateResetLink = (memberId: string) => {
+    startResetTransition(async () => {
+      const res = await generatePlayerPasswordResetLinkAction(teamId, memberId);
+      if (res.resetPath) {
+        const origin =
+          typeof window !== "undefined"
+            ? window.location.origin
+            : "http://localhost:3000";
+        const fullUrl = `${origin}${res.resetPath}`;
+        setResetLinkByMember((prev) => ({ ...prev, [memberId]: fullUrl }));
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          setCopiedResetId(memberId);
+          setTimeout(() => setCopiedResetId(null), 2500);
+        } catch {
+          // link is also shown inline so manager can copy manually if clipboard is blocked
+        }
+      }
+    });
+  };
+
+  const pendingMembers = members.filter(
+    (m) => m.userId !== null && m.claimStatus === "PENDING"
+  );
 
   const filteredMembers = members.filter((m) => {
     if (filterTab === "ALL") return true;
     if (filterTab === "GUEST") return m.memberType === "GUEST";
+    if (filterTab === "PENDING")
+      return m.userId !== null && m.claimStatus === "PENDING";
     if (filterTab === "UNCLAIMED")
       return m.memberType === "SQUAD" && m.userId === null;
     return m.preferredGroup === filterTab;
@@ -116,6 +160,77 @@ export function SquadRosterManager({
 
   return (
     <div className="space-y-6">
+      {/* Manager Approval Queue for Pending Account Claims */}
+      {canManage && pendingMembers.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-amber-300" />
+              <h2 className="text-sm font-bold text-white">
+                Pending Squad Claim Approvals ({pendingMembers.length})
+              </h2>
+            </div>
+            <span className="text-xs text-amber-200/80">
+              Approve players so they can view lineups, RSVP, and manage fees
+            </span>
+          </div>
+
+          <div className="mt-3 space-y-2.5">
+            {pendingMembers.map((pm) => (
+              <div
+                key={pm.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/25 bg-slate-950/80 p-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+                    <span>
+                      #{pm.shirtNumber ?? "—"}{" "}
+                      {getPrimaryPlayerName(pm.displayName, pm.nickname)}
+                    </span>
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+                      {pm.preferredSlot}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-slate-400">
+                    Claimed by{" "}
+                    <strong className="text-slate-200">
+                      {pm.claimedByName ?? pm.displayName}
+                    </strong>
+                    {pm.claimedByEmail ? ` (${pm.claimedByEmail})` : ""}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <form action={approveSquadClaimAction}>
+                    <input type="hidden" name="teamId" value={teamId} />
+                    <input type="hidden" name="teamSlug" value={teamSlug} />
+                    <input type="hidden" name="memberId" value={pm.id} />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Approve
+                    </button>
+                  </form>
+                  <form action={rejectSquadClaimAction}>
+                    <input type="hidden" name="teamId" value={teamId} />
+                    <input type="hidden" name="teamSlug" value={teamSlug} />
+                    <input type="hidden" name="memberId" value={pm.id} />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Reject
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {/* Manager Add Squad Player / Guest Ringer Panel */}
       {canManage && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6">
@@ -172,7 +287,7 @@ export function SquadRosterManager({
             <input type="hidden" name="teamSlug" value={teamSlug} />
             <input type="hidden" name="memberType" value={addMode} />
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <div className="lg:col-span-2">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   {addMode === "GUEST" ? "Guest / Ringer Name" : "Player Name"}
@@ -184,8 +299,21 @@ export function SquadRosterManager({
                   placeholder={
                     addMode === "GUEST"
                       ? "e.g. Connor (Callum's mate)"
-                      : "e.g.Jamie Vardy"
+                      : "e.g. Jamie Vardy"
                   }
+                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Nickname (optional)
+                </label>
+                <input
+                  type="text"
+                  name="nickname"
+                  maxLength={40}
+                  placeholder="e.g. Vards"
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -350,6 +478,14 @@ export function SquadRosterManager({
           {(
             [
               ["ALL", `All (${members.length})`],
+              ...(pendingMembers.length > 0
+                ? [
+                    [
+                      "PENDING",
+                      `Pending (${pendingMembers.length})`,
+                    ] as const,
+                  ]
+                : []),
               ["GK", "GK"],
               ["DEF", "DEF"],
               ["MID", "MID"],
@@ -411,8 +547,19 @@ export function SquadRosterManager({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-bold text-white">
-                        {member.displayName}
+                        {getPrimaryPlayerName(
+                          member.displayName,
+                          member.nickname
+                        )}
                       </span>
+                      {hasDistinctNickname(
+                        member.displayName,
+                        member.nickname
+                      ) && (
+                        <span className="text-xs font-medium text-slate-400">
+                          ({member.displayName})
+                        </span>
+                      )}
                       {isMe && (
                         <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
                           You
@@ -426,6 +573,11 @@ export function SquadRosterManager({
                         <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
                           <Sparkles className="h-3 w-3" />
                           Guest / Ringer
+                        </span>
+                      ) : member.userId && member.claimStatus === "PENDING" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                          <Clock className="h-3 w-3" />
+                          Pending Approval
                         </span>
                       ) : member.userId ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -495,27 +647,78 @@ export function SquadRosterManager({
                     </div>
                   </div>
 
-                  {(canManage || canEditFinances) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingId(isEditing ? null : member.id)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
-                    >
-                      {isEditing ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManage &&
+                      member.userId &&
+                      member.claimStatus === "PENDING" && (
                         <>
-                          <X className="h-3.5 w-3.5" />
-                          Close
-                        </>
-                      ) : (
-                        <>
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
+                          <form action={approveSquadClaimAction}>
+                            <input type="hidden" name="teamId" value={teamId} />
+                            <input
+                              type="hidden"
+                              name="teamSlug"
+                              value={teamSlug}
+                            />
+                            <input
+                              type="hidden"
+                              name="memberId"
+                              value={member.id}
+                            />
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Approve
+                            </button>
+                          </form>
+                          <form action={rejectSquadClaimAction}>
+                            <input type="hidden" name="teamId" value={teamId} />
+                            <input
+                              type="hidden"
+                              name="teamSlug"
+                              value={teamSlug}
+                            />
+                            <input
+                              type="hidden"
+                              name="memberId"
+                              value={member.id}
+                            />
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              Reject
+                            </button>
+                          </form>
                         </>
                       )}
-                    </button>
-                  )}
+
+                    {(canManage || canEditFinances || isMe) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingId(isEditing ? null : member.id)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                      >
+                        {isEditing ? (
+                          <>
+                            <X className="h-3.5 w-3.5" />
+                            Close
+                          </>
+                        ) : (
+                          <>
+                            <Pencil className="h-3.5 w-3.5" />
+                            {!canManage && !canEditFinances
+                              ? "Edit Nickname"
+                              : "Edit"}
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -533,211 +736,312 @@ export function SquadRosterManager({
                     <input type="hidden" name="teamSlug" value={teamSlug} />
                     <input type="hidden" name="memberId" value={member.id} />
 
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                      {canManage && (
-                        <>
-                          <div>
-                            <label className="block text-[11px] font-medium text-slate-400">
-                              Display Name
-                            </label>
-                            <input
-                              type="text"
-                              name="displayName"
-                              defaultValue={member.displayName}
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-medium text-slate-400">
-                              Shirt #
-                            </label>
-                            <input
-                              type="number"
-                              name="shirtNumber"
-                              defaultValue={member.shirtNumber ?? ""}
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-medium text-slate-400">
-                              Preferred Slot
-                            </label>
-                            <select
-                              name="preferredSlot"
-                              defaultValue={member.preferredSlot}
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                            >
-                              {SLOT_OPTIONS.map((grp) => (
-                                <optgroup key={grp.group} label={grp.group}>
-                                  {grp.slots.map((slot) => (
-                                    <option key={slot} value={slot}>
-                                      {slot} ({grp.group})
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              ))}
-                            </select>
-                          </div>
-                        </>
-                      )}
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-400">
-                          Match Fee Rule
-                        </label>
-                        <select
-                          name="feeExemptionType"
-                          defaultValue={member.feeExemptionType}
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                        >
-                          {Object.entries(EXEMPTION_LABELS).map(([v, l]) => (
-                            <option key={v} value={v}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-400">
-                          Season Sub Tier
-                        </label>
-                        <select
-                          name="seasonSubTierId"
-                          defaultValue={member.seasonSubTierId ?? ""}
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                        >
-                          <option value="">None</option>
-                          {subTiers.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name} ({formatPence(t.amountPence)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {canManage && (
-                      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-200">
-                          <div className="flex items-center gap-2">
-                            <span className="text-slate-400">Squad Type:</span>
-                            <select
-                              name="memberType"
-                              defaultValue={member.memberType}
-                              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
-                            >
-                              <option value="SQUAD">Full Squad Roster</option>
-                              <option value="GUEST">
-                                Guest / Ringer (Unregistered)
-                              </option>
-                            </select>
-                          </div>
-
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              name="isCoManager"
-                              defaultChecked={member.role === "MANAGER"}
-                              className="rounded border-slate-600 bg-slate-900 text-emerald-500"
-                            />
-                            Manager
+                    {!canManage && !canEditFinances && isMe ? (
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <div className="flex-1 max-w-sm">
+                          <label className="block text-[11px] font-medium text-slate-400">
+                            Your Nickname (optional — shown on team sheets,
+                            RSVPs &amp; squad list)
                           </label>
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              name="isTreasurer"
-                              defaultChecked={
-                                member.isTreasurer ||
-                                member.role === "TREASURER"
-                              }
-                              className="rounded border-slate-600 bg-slate-900 text-emerald-500"
-                            />
-                            Treasurer
-                          </label>
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              name="isFineMaster"
-                              defaultChecked={
-                                member.isFineMaster ||
-                                member.role === "FINE_MASTER"
-                              }
-                              className="rounded border-slate-600 bg-slate-900 text-emerald-500"
-                            />
-                            Fine Master
-                          </label>
+                          <input
+                            type="text"
+                            name="nickname"
+                            maxLength={40}
+                            defaultValue={member.nickname ?? ""}
+                            placeholder="e.g. Bazza, Macca (leave blank for full name)"
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                          />
                         </div>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="submit"
-                            className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                          >
-                            Save Changes
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {!canManage && (
-                      <div className="flex justify-end">
                         <button
                           type="submit"
                           className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
                         >
-                          Save Financial Rules
+                          Save Nickname
                         </button>
                       </div>
+                    ) : (
+                      <>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                          {canManage && (
+                            <>
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-400">
+                                  Display Name
+                                </label>
+                                <input
+                                  type="text"
+                                  name="displayName"
+                                  defaultValue={member.displayName}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-400">
+                                  Nickname
+                                </label>
+                                <input
+                                  type="text"
+                                  name="nickname"
+                                  maxLength={40}
+                                  defaultValue={member.nickname ?? ""}
+                                  placeholder="Optional"
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-400">
+                                  Shirt #
+                                </label>
+                                <input
+                                  type="number"
+                                  name="shirtNumber"
+                                  defaultValue={member.shirtNumber ?? ""}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-medium text-slate-400">
+                                  Preferred Slot
+                                </label>
+                                <select
+                                  name="preferredSlot"
+                                  defaultValue={member.preferredSlot}
+                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                >
+                                  {SLOT_OPTIONS.map((grp) => (
+                                    <optgroup key={grp.group} label={grp.group}>
+                                      {grp.slots.map((slot) => (
+                                        <option key={slot} value={slot}>
+                                          {slot} ({grp.group})
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </div>
+                            </>
+                          )}
+
+                          {!canManage && isMe && (
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-400">
+                                Your Nickname
+                              </label>
+                              <input
+                                type="text"
+                                name="nickname"
+                                maxLength={40}
+                                defaultValue={member.nickname ?? ""}
+                                placeholder="Optional"
+                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-400">
+                              Match Fee Rule
+                            </label>
+                            <select
+                              name="feeExemptionType"
+                              defaultValue={member.feeExemptionType}
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                            >
+                              {Object.entries(EXEMPTION_LABELS).map(
+                                ([v, l]) => (
+                                  <option key={v} value={v}>
+                                    {l}
+                                  </option>
+                                )
+                              )}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-400">
+                              Season Sub Tier
+                            </label>
+                            <select
+                              name="seasonSubTierId"
+                              defaultValue={member.seasonSubTierId ?? ""}
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                            >
+                              <option value="">None</option>
+                              {subTiers.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name} ({formatPence(t.amountPence)})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {canManage && (
+                          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-200">
+                              <div className="flex items-center gap-2">
+                                <span className="text-slate-400">
+                                  Squad Type:
+                                </span>
+                                <select
+                                  name="memberType"
+                                  defaultValue={member.memberType}
+                                  className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+                                >
+                                  <option value="SQUAD">
+                                    Full Squad Roster
+                                  </option>
+                                  <option value="GUEST">
+                                    Guest / Ringer (Unregistered)
+                                  </option>
+                                </select>
+                              </div>
+
+                              <label className="inline-flex items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  name="isCoManager"
+                                  defaultChecked={member.role === "MANAGER"}
+                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                />
+                                Manager
+                              </label>
+                              <label className="inline-flex items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  name="isTreasurer"
+                                  defaultChecked={
+                                    member.isTreasurer ||
+                                    member.role === "TREASURER"
+                                  }
+                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                />
+                                Treasurer
+                              </label>
+                              <label className="inline-flex items-center gap-1.5">
+                                <input
+                                  type="checkbox"
+                                  name="isFineMaster"
+                                  defaultChecked={
+                                    member.isFineMaster ||
+                                    member.role === "FINE_MASTER"
+                                  }
+                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                />
+                                Fine Master
+                              </label>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="submit"
+                                className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                              >
+                                Save Changes
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {!canManage && (
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                            >
+                              {isMe ? "Save Changes" : "Save Financial Rules"}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </form>
 
                   {canManage && !isMe && (
                     <div className="mt-3 flex flex-col justify-between gap-3 border-t border-slate-800/80 pt-3 sm:flex-row sm:items-center">
                       {member.userId ? (
-                        <form
-                          action={async (fd) => {
-                            await resetSquadMemberLoginAction(fd);
-                            setEditingId(null);
-                          }}
-                          className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2"
-                        >
-                          <input type="hidden" name="teamId" value={teamId} />
-                          <input
-                            type="hidden"
-                            name="teamSlug"
-                            value={teamSlug}
-                          />
-                          <input
-                            type="hidden"
-                            name="memberId"
-                            value={member.id}
-                          />
-                          <div className="text-[11px] text-amber-100">
-                            <span className="font-bold text-amber-300">
-                              Player locked out?
-                            </span>{" "}
-                            Unlink login &amp; rotate claim token (keeps all
-                            stats, roles &amp; fee history).
+                        <div className="flex flex-col gap-2">
+                          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
+                            <span className="text-[11px] text-emerald-100">
+                              <strong className="text-emerald-300">
+                                Forgot password?
+                              </strong>{" "}
+                              Generate a 24h WhatsApp password reset link:
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isGeneratingReset}
+                              onClick={() => handleGenerateResetLink(member.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                              {copiedResetId === member.id ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  Copied Reset Link!
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copy Password Reset Link
+                                </>
+                              )}
+                            </button>
+                            {resetLinkByMember[member.id] && (
+                              <input
+                                type="text"
+                                readOnly
+                                value={resetLinkByMember[member.id]}
+                                onFocus={(e) => e.currentTarget.select()}
+                                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-[10px] text-slate-300 sm:w-auto sm:min-w-[240px]"
+                              />
+                            )}
                           </div>
-                          <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200">
-                            <input
-                              type="checkbox"
-                              name="rotateTeamInvite"
-                              className="rounded border-amber-500/50 bg-slate-900 text-amber-500"
-                            />
-                            Rotate team /join link
-                          </label>
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-500"
+
+                          <form
+                            action={async (fd) => {
+                              await resetSquadMemberLoginAction(fd);
+                              setEditingId(null);
+                            }}
+                            className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2"
                           >
-                            <KeyRound className="h-3.5 w-3.5" />
-                            Reset Login
-                          </button>
-                        </form>
+                            <input type="hidden" name="teamId" value={teamId} />
+                            <input
+                              type="hidden"
+                              name="teamSlug"
+                              value={teamSlug}
+                            />
+                            <input
+                              type="hidden"
+                              name="memberId"
+                              value={member.id}
+                            />
+                            <div className="text-[11px] text-amber-100">
+                              <span className="font-bold text-amber-300">
+                                Wrong account linked?
+                              </span>{" "}
+                              Unlink login &amp; rotate claim token (keeps all
+                              stats, roles &amp; fee history).
+                            </div>
+                            <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200">
+                              <input
+                                type="checkbox"
+                                name="rotateTeamInvite"
+                                className="rounded border-amber-500/50 bg-slate-900 text-amber-500"
+                              />
+                              Rotate team /join link
+                            </label>
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-500"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              Unlink Login
+                            </button>
+                          </form>
+                        </div>
                       ) : (
                         <div />
                       )}

@@ -32,6 +32,11 @@ import {
   JerseyIcon,
   TeamCrestBadge,
 } from "@/components/TeamBadgeAndKitVisuals";
+import {
+  getPrimaryPlayerName,
+  hasDistinctNickname,
+  shortPitchName,
+} from "@/lib/names";
 import type {
   KitPattern,
   LineupVisibility,
@@ -43,6 +48,7 @@ import type {
 export interface LineupCandidatePlayer {
   id: string;
   displayName: string;
+  nickname: string | null;
   shirtNumber: number | null;
   preferredGroup: PositionGroup;
   preferredSlot: string;
@@ -65,13 +71,6 @@ const ALL_SLOTS = [
   ...POSITION_SLOTS_BY_GROUP.MID,
   ...POSITION_SLOTS_BY_GROUP.FWD,
 ];
-
-function shortLastName(fullName: string): string {
-  const clean = fullName.replace(/\(.*?\)/g, "").trim();
-  const parts = clean.split(/\s+/);
-  if (parts.length <= 1) return clean.slice(0, 11);
-  return `${parts[0][0]}. ${parts[parts.length - 1]}`.slice(0, 13);
-}
 
 export function PitchLineupBuilder({
   teamId,
@@ -616,12 +615,12 @@ export function PitchLineupBuilder({
   };
 
   const captainSlot = starters.find((s) => s.isCaptain);
-  const captainName = captainSlot
-    ? candidateById.get(captainSlot.squadMemberId)?.displayName ?? null
+  const captainPlayer = captainSlot
+    ? candidateById.get(captainSlot.squadMemberId) ?? null
     : null;
   const penSlot = starters.find((s) => s.isPenaltyTaker);
-  const penName = penSlot
-    ? candidateById.get(penSlot.squadMemberId)?.displayName ?? null
+  const penPlayer = penSlot
+    ? candidateById.get(penSlot.squadMemberId) ?? null
     : null;
 
   return (
@@ -981,7 +980,7 @@ export function PitchLineupBuilder({
                           {slot.slotCode}
                         </span>
                         <span className="truncate">
-                          {shortLastName(player.displayName)}
+                          {shortPitchName(player.displayName, player.nickname)}
                         </span>
                       </div>
                     </div>
@@ -1009,7 +1008,7 @@ export function PitchLineupBuilder({
                           className="rounded-md bg-slate-900 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800"
                         >
                           #{b.shirtNumber ?? bp.shirtNumber ?? "—"}{" "}
-                          {shortLastName(bp.displayName)}
+                          {shortPitchName(bp.displayName, bp.nickname)}
                         </span>
                       );
                     })
@@ -1017,16 +1016,19 @@ export function PitchLineupBuilder({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                  {captainName && (
+                  {captainPlayer && (
                     <span>
                       <strong className="text-amber-400">Capt:</strong>{" "}
-                      {shortLastName(captainName)}
+                      {shortPitchName(
+                        captainPlayer.displayName,
+                        captainPlayer.nickname
+                      )}
                     </span>
                   )}
-                  {penName && (
+                  {penPlayer && (
                     <span>
                       <strong className="text-sky-400">Pens:</strong>{" "}
-                      {shortLastName(penName)}
+                      {shortPitchName(penPlayer.displayName, penPlayer.nickname)}
                     </span>
                   )}
                 </div>
@@ -1064,7 +1066,18 @@ export function PitchLineupBuilder({
                   </div>
                   <h3 className="text-base font-extrabold text-white">
                     #{selectedSlot.shirtNumber ?? selectedPlayerInfo.shirtNumber ?? "—"}{" "}
-                    {selectedPlayerInfo.displayName}{" "}
+                    {getPrimaryPlayerName(
+                      selectedPlayerInfo.displayName,
+                      selectedPlayerInfo.nickname
+                    )}{" "}
+                    {hasDistinctNickname(
+                      selectedPlayerInfo.displayName,
+                      selectedPlayerInfo.nickname
+                    ) && (
+                      <span className="text-xs font-medium text-slate-400">
+                        ({selectedPlayerInfo.displayName}){" "}
+                      </span>
+                    )}
                     <span className="text-xs font-semibold text-slate-400">
                       ({selectedSlot.isBench ? "Bench Sub" : selectedSlot.slotCode})
                     </span>
@@ -1290,7 +1303,18 @@ export function PitchLineupBuilder({
                         />
                         <div>
                           <div className="text-xs font-bold text-white">
-                            {player.displayName}
+                            {getPrimaryPlayerName(
+                              player.displayName,
+                              player.nickname
+                            )}
+                            {hasDistinctNickname(
+                              player.displayName,
+                              player.nickname
+                            ) && (
+                              <span className="ml-1 font-normal text-slate-400">
+                                ({player.displayName})
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-400">
                             {b.slotCode}
@@ -1333,7 +1357,13 @@ export function PitchLineupBuilder({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-bold text-white">
-                          #{p.shirtNumber ?? "—"} {p.displayName}
+                          #{p.shirtNumber ?? "—"}{" "}
+                          {getPrimaryPlayerName(p.displayName, p.nickname)}
+                          {hasDistinctNickname(p.displayName, p.nickname) && (
+                            <span className="ml-1 font-normal text-slate-400">
+                              ({p.displayName})
+                            </span>
+                          )}
                         </span>
                         <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
                           {p.preferredSlot}

@@ -33,6 +33,9 @@ export default async function TeamSquadPage({
         ],
         include: {
           seasonSubTier: true,
+          user: {
+            select: { email: true, name: true },
+          },
         },
       },
       ledgerEntries: {
@@ -62,6 +65,9 @@ export default async function TeamSquadPage({
   if (!access) {
     redirect("/dashboard");
   }
+  if (access.isPendingApproval) {
+    redirect(`/teams/${team.slug}?claimed=pending`);
+  }
 
   const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
@@ -75,7 +81,11 @@ export default async function TeamSquadPage({
     return {
       id: m.id,
       userId: m.userId,
+      claimStatus: m.claimStatus,
+      claimedByName: m.user?.name ?? null,
+      claimedByEmail: m.user?.email ?? null,
       displayName: m.displayName,
+      nickname: m.nickname,
       email: m.email,
       phone: m.phone,
       shirtNumber: m.shirtNumber,

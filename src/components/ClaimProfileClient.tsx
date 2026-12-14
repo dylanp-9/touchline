@@ -11,12 +11,14 @@ import {
 } from "lucide-react";
 import { claimSquadProfileAction } from "@/app/actions/squad";
 import { formatPlayerBalance } from "@/lib/money";
+import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import type { KitPattern, PositionGroup, SquadRole } from "@prisma/client";
 
 export interface UnclaimedMemberOption {
   id: string;
   displayName: string;
+  nickname?: string | null;
   shirtNumber: number | null;
   preferredGroup: PositionGroup;
   preferredSlot: string;
@@ -107,7 +109,12 @@ export function ClaimProfileClient({
                   />
                   <div>
                     <div className="text-sm font-bold text-white">
-                      {m.displayName}
+                      {getPrimaryPlayerName(m.displayName, m.nickname)}
+                      {hasDistinctNickname(m.displayName, m.nickname) && (
+                        <span className="ml-1.5 text-xs font-normal text-slate-400">
+                          ({m.displayName})
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
                       <span className="font-semibold text-emerald-300">
@@ -167,29 +174,46 @@ export function ClaimProfileClient({
           </button>
         </div>
 
-        {selectedId === "__NEW__" && (
-          <div className="mt-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
             <label className="block text-xs font-medium text-slate-300">
-              Your Preferred Position
+              Nickname (optional — shown on team sheets &amp; RSVPs)
             </label>
-            <select
-              name="newPreferredSlot"
-              defaultValue="CM"
-              className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white sm:w-56"
-            >
-              <option value="GK">GK</option>
-              <option value="LB">LB</option>
-              <option value="CB">CB</option>
-              <option value="RB">RB</option>
-              <option value="CDM">CDM</option>
-              <option value="CM">CM</option>
-              <option value="CAM">CAM</option>
-              <option value="LW">LW</option>
-              <option value="RW">RW</option>
-              <option value="ST">ST</option>
-            </select>
+            <input
+              type="text"
+              name="nickname"
+              maxLength={40}
+              key={selectedMember?.id ?? "new-nick"}
+              defaultValue={selectedMember?.nickname ?? ""}
+              placeholder="e.g. Bazza, Macca"
+              className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500"
+            />
           </div>
-        )}
+
+          {selectedId === "__NEW__" && (
+            <div>
+              <label className="block text-xs font-medium text-slate-300">
+                Your Preferred Position
+              </label>
+              <select
+                name="newPreferredSlot"
+                defaultValue="CM"
+                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              >
+                <option value="GK">GK</option>
+                <option value="LB">LB</option>
+                <option value="CB">CB</option>
+                <option value="RB">RB</option>
+                <option value="CDM">CDM</option>
+                <option value="CM">CM</option>
+                <option value="CAM">CAM</option>
+                <option value="LW">LW</option>
+                <option value="RW">RW</option>
+                <option value="ST">ST</option>
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Step 2: Account Verification */}
@@ -299,20 +323,27 @@ export function ClaimProfileClient({
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-950/60 transition hover:bg-emerald-500 disabled:opacity-60"
-      >
-        <ShieldCheck className="h-4 w-4" />
-        {isPending
-          ? "Claiming Squad Profile..."
-          : selectedMember
-          ? `Claim #${selectedMember.shirtNumber ?? "—"} ${
-              selectedMember.displayName
-            } & Join Team`
-          : `Join ${teamName} Squad`}
-      </button>
+      <div className="space-y-2">
+        <button
+          type="submit"
+          disabled={isPending}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-950/60 transition hover:bg-emerald-500 disabled:opacity-60"
+        >
+          <ShieldCheck className="h-4 w-4" />
+          {isPending
+            ? "Submitting Claim..."
+            : selectedMember
+            ? `Request Claim for #${selectedMember.shirtNumber ?? "—"} ${getPrimaryPlayerName(
+                selectedMember.displayName,
+                selectedMember.nickname
+              )}`
+            : `Request to Join ${teamName}`}
+        </button>
+        <p className="text-center text-[11px] text-slate-400">
+          Your team manager will approve your claim before full squad access is
+          unlocked.
+        </p>
+      </div>
     </form>
   );
 }

@@ -43,8 +43,12 @@ export async function submitPlayerPaymentClaimAction(
   const teamSlug = String(formData.get("teamSlug") ?? "");
   const access = await getUserTeamAccess(user.id, teamId);
 
-  if (!access?.memberId) {
-    return { error: "You must claim a squad profile before logging a payment." };
+  if (!access?.memberId || access.isPendingApproval) {
+    return {
+      error: access?.isPendingApproval
+        ? "Your squad profile claim is awaiting manager approval."
+        : "You must claim a squad profile before logging a payment.",
+    };
   }
 
   let amountPence = 0;

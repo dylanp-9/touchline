@@ -6,6 +6,7 @@ import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
 import { computeLedgerBalances } from "@/lib/money";
+import { getPrimaryPlayerName } from "@/lib/names";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   FinancesHubClient,
@@ -49,7 +50,7 @@ export default async function TeamFinancesPage({
       ledgerEntries: {
         orderBy: { occurredAt: "desc" },
         include: {
-          squadMember: { select: { displayName: true } },
+          squadMember: { select: { displayName: true, nickname: true } },
         },
       },
       seasons: {
@@ -80,6 +81,7 @@ export default async function TeamFinancesPage({
 
   const access = await getUserTeamAccess(user.id, team.id);
   if (!access) redirect("/dashboard");
+  if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
 
   const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
@@ -125,7 +127,7 @@ export default async function TeamFinancesPage({
     const canSeeFullBal = access.isTreasurer || m.id === access.memberId;
     return {
       id: m.id,
-      displayName: m.displayName,
+      displayName: getPrimaryPlayerName(m.displayName, m.nickname),
       shirtNumber: m.shirtNumber,
       preferredSlot: m.preferredSlot,
       feeExemptionType: m.feeExemptionType,
@@ -200,7 +202,9 @@ export default async function TeamFinancesPage({
   const ledgerHistory: LedgerHistoryItem[] = visibleLedgerEntries.map((e) => ({
     id: e.id,
     squadMemberId: e.squadMemberId,
-    memberName: e.squadMember?.displayName ?? null,
+    memberName: e.squadMember
+      ? getPrimaryPlayerName(e.squadMember.displayName, e.squadMember.nickname)
+      : null,
     kind: e.kind,
     category: e.category,
     status: e.status,

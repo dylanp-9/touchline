@@ -20,6 +20,7 @@ import {
 } from "@/app/actions/post-match";
 import { POSITION_SLOTS_BY_GROUP, derivePositionGroup } from "@/lib/formats";
 import { formatPence } from "@/lib/money";
+import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import type {
   AppearanceType,
@@ -30,6 +31,7 @@ import type {
 export interface PostMatchInitialRow {
   squadMemberId: string;
   displayName: string;
+  nickname?: string | null;
   shirtNumber: number | null;
   preferredSlot: string;
   appearanceType: "NONE" | AppearanceType;
@@ -240,9 +242,10 @@ export function PostMatchWizardTab({
                       motmState.totalVotes === 1 ? "" : "s"
                     } cast)`
                   : winnerRow
-                  ? `Official MOTM: #${winnerRow.shirtNumber ?? "—"} ${
-                      winnerRow.displayName
-                    }`
+                  ? `Official MOTM: #${winnerRow.shirtNumber ?? "—"} ${getPrimaryPlayerName(
+                      winnerRow.displayName,
+                      winnerRow.nickname
+                    )}`
                   : "Poll not opened yet — open below after full-time"}
               </p>
             </div>
@@ -305,7 +308,7 @@ export function PostMatchWizardTab({
                     />
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold text-white">
-                        {c.displayName}
+                        {getPrimaryPlayerName(c.displayName, c.nickname)}
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {c.startingSlot}
@@ -349,7 +352,8 @@ export function PostMatchWizardTab({
                 <option value="">Select MOTM winner...</option>
                 {eligibleMotmCandidates.map((c) => (
                   <option key={c.squadMemberId} value={c.squadMemberId}>
-                    #{c.shirtNumber ?? "—"} {c.displayName} (
+                    #{c.shirtNumber ?? "—"}{" "}
+                    {getPrimaryPlayerName(c.displayName, c.nickname)} (
                     {motmState.voteCountsByMemberId[c.squadMemberId] ?? 0} votes)
                   </option>
                 ))}
@@ -473,10 +477,15 @@ export function PostMatchWizardTab({
                       size="sm"
                     />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-white">
-                          {r.displayName}
+                          {getPrimaryPlayerName(r.displayName, r.nickname)}
                         </span>
+                        {hasDistinctNickname(r.displayName, r.nickname) && (
+                          <span className="text-xs text-slate-400">
+                            ({r.displayName})
+                          </span>
+                        )}
                         {r.isMotm && (
                           <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
                             <Sparkles className="h-2.5 w-2.5" />

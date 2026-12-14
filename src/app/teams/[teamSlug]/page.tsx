@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CheckCircle2, MapPin, ChevronRight } from "lucide-react";
+import { CheckCircle2, Clock, MapPin, ChevronRight } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getUserAccessibleTeams } from "@/lib/queries";
@@ -15,6 +15,8 @@ import {
 } from "@/lib/money";
 import { InviteShareCard } from "@/components/InviteShareCard";
 import { RsvpQuickButtons } from "@/components/RsvpQuickButtons";
+import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
+import { getPrimaryPlayerName } from "@/lib/names";
 
 export default async function TeamOverviewPage({
   params,
@@ -59,6 +61,56 @@ export default async function TeamOverviewPage({
   const canSeeClubFinances = access.isManager || access.isTreasurer;
 
   const myProfile = team.squad.find((m) => m.userId === user.id) ?? null;
+
+  if (access.isPendingApproval) {
+    return (
+      <AppShell
+        user={user}
+        teams={navTeams}
+      >
+        <div className="mx-auto max-w-lg rounded-3xl border border-amber-500/30 bg-slate-900/90 p-6 text-center shadow-2xl sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300">
+            <Clock className="h-6 w-6" />
+          </div>
+          <div className="mt-4 flex items-center justify-center gap-2.5">
+            <TeamCrestBadge
+              teamName={team.name}
+              badgeDataUrl={team.badgeDataUrl}
+              primaryHex={team.primaryKitHex}
+              secondaryHex={team.secondaryKitHex}
+              kitPattern={team.kitPattern}
+              size="sm"
+            />
+            <span className="font-display text-2xl font-bold uppercase text-white">
+              {team.name}
+            </span>
+          </div>
+          <h1 className="mt-3 text-xl font-bold text-white">
+            Claim Pending Manager Approval
+          </h1>
+          <p className="mt-2 text-sm text-slate-300">
+            Your request to claim{" "}
+            <strong className="text-white">
+              #{myProfile?.shirtNumber ?? "—"}{" "}
+              {myProfile
+                ? getPrimaryPlayerName(myProfile.displayName, myProfile.nickname)
+                : user.name}
+            </strong>{" "}
+            has been sent to your team manager. Full access to fixtures,
+            lineups, RSVPs, and squad fees will unlock automatically as soon as
+            they approve it.
+          </p>
+          <Link
+            href="/dashboard"
+            className="press mt-6 inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+          >
+            Back to Dashboard
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
   const myBalancePence = myProfile
     ? ledger.playerBalancesPence.get(myProfile.id) ?? 0
     : 0;
@@ -66,6 +118,9 @@ export default async function TeamOverviewPage({
 
   const regularSquad = team.squad.filter((m) => m.memberType === "SQUAD");
   const unclaimedSquad = regularSquad.filter((m) => m.userId === null);
+  const pendingClaims = team.squad.filter(
+    (m) => m.userId !== null && m.claimStatus === "PENDING"
+  );
 
   const activeSeason = team.seasons[0] ?? null;
   const competitionIds = activeSeason?.competitions.map((c) => c.id) ?? [];
@@ -109,6 +164,14 @@ export default async function TeamOverviewPage({
   ).length;
 
   const todo: { label: string; href: string }[] = [];
+  if (access.isManager && pendingClaims.length > 0) {
+    todo.push({
+      label: `${pendingClaims.length} claim${
+        pendingClaims.length === 1 ? "" : "s"
+      } awaiting approval`,
+      href: `/teams/${team.slug}/squad`,
+    });
+  }
   if (access.isManager && nextMatch && missingRsvps > 0) {
     todo.push({
       label: `${missingRsvps} haven't replied`,
@@ -148,7 +211,7 @@ export default async function TeamOverviewPage({
         <div className="mb-5 flex items-center gap-2.5 text-sm text-slate-200">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-team-text" />
           You&apos;re in as #{myProfile.shirtNumber ?? "—"}{" "}
-          {myProfile.displayName}.
+          {getPrimaryPlayerName(myProfile.displayName, myProfile.nickname)}.
         </div>
       )}
 
@@ -249,8 +312,8 @@ export default async function TeamOverviewPage({
               )}
             </p>
           </Link>
-          {myProfile && (
-            <div className="mt-5">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            {myProfile && (
               <RsvpQuickButtons
                 teamId={team.id}
                 teamSlug={team.slug}
@@ -258,8 +321,21 @@ export default async function TeamOverviewPage({
                 squadMemberId={myProfile.id}
                 current={myRsvp}
               />
-            </div>
-          )}
+            )}
+            <AnnounceFixtureButton
+              teamName={team.name}
+              teamSlug={team.slug}
+              fixtureId={nextMatch.id}
+              opponent={nextMatch.opponent}
+              competitionName={nextMatch.competition.name}
+              venueType={nextMatch.venueType}
+              venueName={nextMatch.venueName}
+              fallbackHomeVenue={team.homeVenue}
+              kickoffIso={nextMatch.kickoffAt.toISOString()}
+              notes={nextMatch.notes}
+              variant="hero"
+            />
+          </div>
         </section>
       ) : (
         <section className="mt-5 rounded-3xl border border-dashed border-white/10 p-6 text-center">
@@ -285,10 +361,13 @@ export default async function TeamOverviewPage({
           </h3>
           <ul className="divide-y divide-white/[0.06]">
             {laterMatches.map((fix) => (
-              <li key={fix.id}>
+              <li
+                key={fix.id}
+                className="flex items-center justify-between gap-2 py-3"
+              >
                 <Link
                   href={`/teams/${team.slug}/fixtures/${fix.id}`}
-                  className="flex items-center gap-3 py-3"
+                  className="flex min-w-0 flex-1 items-center gap-3"
                 >
                   <div className="w-14 shrink-0 num text-sm font-semibold uppercase text-slate-400">
                     {fmtDate(fix.kickoffAt).split(" ").slice(1).join(" ")}
@@ -301,8 +380,29 @@ export default async function TeamOverviewPage({
                       {fix.competition.name} · {fmtTime(fix.kickoffAt)}
                     </p>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-slate-600" />
                 </Link>
+                <div className="flex shrink-0 items-center gap-2">
+                  <AnnounceFixtureButton
+                    teamName={team.name}
+                    teamSlug={team.slug}
+                    fixtureId={fix.id}
+                    opponent={fix.opponent}
+                    competitionName={fix.competition.name}
+                    venueType={fix.venueType}
+                    venueName={fix.venueName}
+                    fallbackHomeVenue={team.homeVenue}
+                    kickoffIso={fix.kickoffAt.toISOString()}
+                    notes={fix.notes}
+                    variant="compact"
+                  />
+                  <Link
+                    href={`/teams/${team.slug}/fixtures/${fix.id}`}
+                    aria-label={`Open ${fix.opponent} fixture`}
+                    className="p-1 text-slate-600 hover:text-slate-300"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>

@@ -272,8 +272,8 @@ export async function submitRsvpAction(formData: FormData) {
     noteRaw !== null ? String(noteRaw).trim() || null : undefined;
 
   const access = await getUserTeamAccess(user.id, teamId);
-  if (!access) {
-    throw new Error("Not authorized on this team.");
+  if (!access || access.isPendingApproval) {
+    throw new Error("Your squad profile claim is awaiting manager approval.");
   }
 
   // Players can only update their own RSVP; managers can update anyone's RSVP
@@ -346,6 +346,7 @@ export async function quickAddMatchdayRingerAction(formData: FormData) {
       memberType: "GUEST",
       feeExemptionType: "GUEST_RATE",
       role: "PLAYER",
+      claimStatus: "UNCLAIMED",
       claimCode: generateClaimCode(),
     },
   });

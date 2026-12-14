@@ -2,16 +2,36 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Touchline — Grassroots Team, Lineups & Kitty Hub",
+    name: "Touchline — Grassroots Football Hub",
     short_name: "Touchline",
     description:
-      "Multi-format 11s, 7s & 5s football team management: interactive lineups, unified team pot, match fees, season subs, fines, league tables & stats.",
+      "Multi-format 11s, 7s & 5s football team hub: pitch lineups, RSVPs, kitty, match fees, fines, league sync & stats.",
     start_url: "/dashboard",
+    scope: "/",
     display: "standalone",
-    background_color: "#090d16",
-    theme_color: "#059669",
+    background_color: "#0B0B0D",
+    theme_color: "#0B0B0D",
     orientation: "portrait",
+    categories: ["sports", "productivity"],
     icons: [
+      {
+        src: "/icon-192",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/icon",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/icon",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
       {
         src: "/icon.svg",
         sizes: "any",

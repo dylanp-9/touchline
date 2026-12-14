@@ -5,6 +5,7 @@ import { getUserAccessibleTeams } from "@/lib/queries";
 import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
+import { getPrimaryPlayerName } from "@/lib/names";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   StatsHubClient,
@@ -69,6 +70,7 @@ export default async function TeamStatsPage({
 
   const access = await getUserTeamAccess(user.id, team.id);
   if (!access) redirect("/dashboard");
+  if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
 
   const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
@@ -183,7 +185,7 @@ export default async function TeamStatsPage({
         fines={fineRecords}
         squad={team.squad.map((m) => ({
           id: m.id,
-          displayName: m.displayName,
+          displayName: getPrimaryPlayerName(m.displayName, m.nickname),
           shirtNumber: m.shirtNumber,
           preferredGroup: m.preferredGroup,
           preferredSlot: m.preferredSlot,

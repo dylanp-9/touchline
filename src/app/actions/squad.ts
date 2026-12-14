@@ -17,6 +17,7 @@ import {
   verifySubTierBelongsToTeam,
 } from "@/lib/permissions";
 import { derivePositionGroup } from "@/lib/formats";
+import { normalizeNickname } from "@/lib/names";
 import { generateClaimCode, generateInviteToken } from "@/lib/tokens";
 import type {
   FeeExemptionType,
@@ -41,6 +42,7 @@ export async function addSquadMemberAction(
   if (!displayName) {
     return { error: "Player name is required." };
   }
+  const nickname = normalizeNickname(formData.get("nickname"));
 
   const rawShirt = String(formData.get("shirtNumber") ?? "").trim();
   const shirtNumber = rawShirt ? parseInt(rawShirt, 10) : null;
@@ -93,6 +95,7 @@ export async function addSquadMemberAction(
     data: {
       teamId,
       displayName,
+      nickname,
       email,
       phone,
       shirtNumber: Number.isNaN(shirtNumber ?? NaN) ? null : shirtNumber,
@@ -105,6 +108,7 @@ export async function addSquadMemberAction(
       feeExemptionType,
       seasonSubTierId,
       claimCode: generateClaimCode(),
+      claimStatus: "UNCLAIMED",
     },
   });
 
@@ -142,7 +146,7 @@ export async function updateSquadMemberAction(formData: FormData) {
   const memberId = String(formData.get("memberId") ?? "");
 
   const access = await getUserTeamAccess(user.id, teamId);
-  if (!access || (!access.isManager && !access.isTreasurer)) {
+  if (!access || access.isPendingApproval) {
     throw new Error("Insufficient permissions to update squad member.");
   }
 
@@ -151,6 +155,36 @@ export async function updateSquadMemberAction(formData: FormData) {
   });
   if (!existing || existing.teamId !== teamId) {
     throw new Error("Squad member not found.");
+  }
+
+  const isSelf = existing.userId === user.id;
+  if (!access.isManager && !access.isTreasurer && !isSelf) {
+    throw new Error("Insufficient permissions to update squad member.");
+  }
+
+  const hasNicknameField = formData.has("nickname");
+  const nextNickname = hasNicknameField
+    ? normalizeNickname(formData.get("nickname"))
+    : existing.nickname;
+
+  // Regular player editing their own profile: nickname only
+  if (!access.isManager && !access.isTreasurer && isSelf) {
+    await prisma.$transaction([
+      prisma.squadMember.update({
+        where: { id: memberId },
+        data: { nickname: nextNickname },
+      }),
+      prisma.user.update({
+        where: { id: user.id },
+        data: { nickname: nextNickname },
+      }),
+    ]);
+
+    revalidatePath(`/teams/${teamSlug}`);
+    revalidatePath(`/teams/${teamSlug}/squad`);
+    revalidatePath(`/teams/${teamSlug}/fixtures`);
+    revalidatePath("/dashboard");
+    return;
   }
 
   const feeExemptionType = String(
@@ -167,15 +201,22 @@ export async function updateSquadMemberAction(formData: FormData) {
     seasonSubTierId = validTier.id;
   }
 
-  // If user is Treasurer only (not Manager), allow updating financial settings only
+  // If user is Treasurer only (not Manager), allow updating financial settings (plus own nickname if self)
   if (!access.isManager) {
     await prisma.squadMember.update({
       where: { id: memberId },
       data: {
         feeExemptionType,
         seasonSubTierId,
+        ...(isSelf && hasNicknameField ? { nickname: nextNickname } : {}),
       },
     });
+    if (isSelf && hasNicknameField) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { nickname: nextNickname },
+      });
+    }
   } else {
     const displayName =
       String(formData.get("displayName") ?? existing.displayName).trim() ||
@@ -206,6 +247,7 @@ export async function updateSquadMemberAction(formData: FormData) {
       where: { id: memberId },
       data: {
         displayName,
+        nickname: nextNickname,
         shirtNumber: Number.isNaN(shirtNumber ?? NaN) ? null : shirtNumber,
         preferredSlot,
         preferredGroup,
@@ -217,10 +259,18 @@ export async function updateSquadMemberAction(formData: FormData) {
         seasonSubTierId: memberType === "GUEST" ? null : seasonSubTierId,
       },
     });
+
+    if (isSelf && hasNicknameField) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { nickname: nextNickname },
+      });
+    }
   }
 
   revalidatePath(`/teams/${teamSlug}`);
   revalidatePath(`/teams/${teamSlug}/squad`);
+  revalidatePath(`/teams/${teamSlug}/fixtures`);
   revalidatePath("/dashboard");
 }
 
@@ -286,6 +336,8 @@ export async function resetSquadMemberLoginAction(formData: FormData) {
       where: { id: target.id },
       data: {
         userId: null,
+        claimStatus: "UNCLAIMED",
+        isSelfCreatedClaim: false,
         claimCode: generateClaimCode(),
       },
     }),
@@ -338,11 +390,19 @@ export async function claimSquadProfileAction(
   const authMode = String(formData.get("authMode") ?? "current");
   const newPreferredSlot =
     String(formData.get("newPreferredSlot") ?? "CM").trim() || "CM";
+  const submittedNickname = normalizeNickname(formData.get("nickname"));
 
   const team = await prisma.team.findUnique({
     where: { inviteToken },
     include: {
-      club: true,
+      club: {
+        include: {
+          memberships: {
+            where: { isAdmin: true },
+            select: { userId: true },
+          },
+        },
+      },
     },
   });
 
@@ -381,6 +441,7 @@ export async function claimSquadProfileAction(
         id: existingUser.id,
         email: existingUser.email,
         name: existingUser.name,
+        nickname: existingUser.nickname,
         phone: existingUser.phone,
       };
     } else {
@@ -404,6 +465,7 @@ export async function claimSquadProfileAction(
       const createdUser = await prisma.user.create({
         data: {
           name,
+          nickname: submittedNickname,
           email,
           phone,
           passwordHash,
@@ -413,6 +475,7 @@ export async function claimSquadProfileAction(
         id: createdUser.id,
         email: createdUser.email,
         name: createdUser.name,
+        nickname: createdUser.nickname,
         phone: createdUser.phone,
       };
     }
@@ -429,8 +492,17 @@ export async function claimSquadProfileAction(
   });
 
   if (existingTeamProfile) {
-    redirect(`/teams/${team.slug}?alreadyClaimed=1`);
+    redirect(
+      existingTeamProfile.claimStatus === "PENDING"
+        ? `/teams/${team.slug}?claimed=pending`
+        : `/teams/${team.slug}?alreadyClaimed=1`
+    );
   }
+
+  const isClubOwnerOrAdmin =
+    team.club.ownerId === activeUser.id ||
+    team.club.memberships.some((m) => m.userId === activeUser!.id);
+  const nextClaimStatus = isClubOwnerOrAdmin ? "APPROVED" : "PENDING";
 
   if (selectedMemberId === "__NEW__") {
     await prisma.squadMember.create({
@@ -438,12 +510,15 @@ export async function claimSquadProfileAction(
         teamId: team.id,
         userId: activeUser.id,
         displayName: activeUser.name,
+        nickname: submittedNickname || activeUser.nickname,
         email: activeUser.email,
         phone: activeUser.phone,
         preferredSlot: newPreferredSlot,
         preferredGroup: derivePositionGroup(newPreferredSlot),
         role: "PLAYER",
         memberType: "SQUAD",
+        claimStatus: nextClaimStatus,
+        isSelfCreatedClaim: !isClubOwnerOrAdmin,
         claimCode: generateClaimCode(),
       },
     });
@@ -467,6 +542,10 @@ export async function claimSquadProfileAction(
       where: { id: memberToClaim.id },
       data: {
         userId: activeUser.id,
+        claimStatus: nextClaimStatus,
+        isSelfCreatedClaim: false,
+        nickname:
+          submittedNickname || memberToClaim.nickname || activeUser.nickname,
         email: memberToClaim.email || activeUser.email,
         phone: memberToClaim.phone || activeUser.phone,
       },
@@ -492,5 +571,91 @@ export async function claimSquadProfileAction(
   revalidatePath(`/teams/${team.slug}/squad`);
   revalidatePath("/dashboard");
 
-  redirect(`/teams/${team.slug}?claimed=1`);
+  redirect(
+    nextClaimStatus === "PENDING"
+      ? `/teams/${team.slug}?claimed=pending`
+      : `/teams/${team.slug}?claimed=1`
+  );
+}
+
+export async function approveSquadClaimAction(formData: FormData) {
+  const user = await requireUser();
+  const teamId = String(formData.get("teamId") ?? "");
+  const teamSlug = String(formData.get("teamSlug") ?? "");
+  const memberId = String(formData.get("memberId") ?? "");
+
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    throw new Error("Only team managers can approve claimed profiles.");
+  }
+
+  const target = await verifyMemberBelongsToTeam(memberId, teamId);
+  if (!target || !target.userId) return;
+
+  await prisma.squadMember.update({
+    where: { id: target.id },
+    data: {
+      claimStatus: "APPROVED",
+      isSelfCreatedClaim: false,
+    },
+  });
+
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/squad`);
+  revalidatePath("/dashboard");
+}
+
+export async function rejectSquadClaimAction(formData: FormData) {
+  const user = await requireUser();
+  const teamId = String(formData.get("teamId") ?? "");
+  const teamSlug = String(formData.get("teamSlug") ?? "");
+  const memberId = String(formData.get("memberId") ?? "");
+
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    throw new Error("Only team managers can reject claimed profiles.");
+  }
+
+  const target = await prisma.squadMember.findUnique({
+    where: { id: memberId },
+    include: {
+      _count: {
+        select: {
+          appearances: true,
+          ledgerEntries: true,
+          selections: true,
+          lineupSlots: true,
+        },
+      },
+    },
+  });
+  if (!target || target.teamId !== teamId || target.userId === user.id) {
+    return;
+  }
+
+  const hasTeamHistory =
+    target._count.appearances > 0 ||
+    target._count.ledgerEntries > 0 ||
+    target._count.selections > 0 ||
+    target._count.lineupSlots > 0;
+
+  if (target.isSelfCreatedClaim && !hasTeamHistory) {
+    await prisma.squadMember.delete({
+      where: { id: target.id },
+    });
+  } else {
+    await prisma.squadMember.update({
+      where: { id: target.id },
+      data: {
+        userId: null,
+        claimStatus: "UNCLAIMED",
+        isSelfCreatedClaim: false,
+        claimCode: generateClaimCode(),
+      },
+    });
+  }
+
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/squad`);
+  revalidatePath("/dashboard");
 }

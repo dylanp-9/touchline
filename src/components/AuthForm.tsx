@@ -44,9 +44,17 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Password
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Password
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <input
             type="password"
             name="password"
@@ -144,17 +152,32 @@ export function RegisterForm({ nextPath = "/dashboard" }: { nextPath?: string })
 
       <form action={action} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={nextPath} />
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Full name
-          </label>
-          <input
-            type="text"
-            name="name"
-            required
-            placeholder="e.g. Dylan Edwards"
-            className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Full name
+            </label>
+            <input
+              type="text"
+              name="name"
+              required
+              placeholder="e.g. Dylan Edwards"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Nickname (optional)
+            </label>
+            <input
+              type="text"
+              name="nickname"
+              maxLength={40}
+              placeholder="e.g. Dyl"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
         </div>
 
         <div>

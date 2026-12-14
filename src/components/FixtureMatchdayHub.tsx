@@ -19,6 +19,7 @@ import {
   type PostMatchInitialRow,
 } from "@/components/PostMatchWizardTab";
 import { deleteMatchResultAction } from "@/app/actions/fixtures";
+import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
 import type {
   FixtureStatus,
   KitPattern,
@@ -49,6 +50,8 @@ export function FixtureMatchdayHub({
   competitionName,
   venueType,
   venueName,
+  fallbackHomeVenue,
+  kickoffIso,
   kickoffLabel,
   rsvpCutoffLabel,
   notes,
@@ -82,6 +85,8 @@ export function FixtureMatchdayHub({
   competitionName: string;
   venueType: string;
   venueName: string | null;
+  fallbackHomeVenue?: string | null;
+  kickoffIso: string;
   kickoffLabel: string;
   rsvpCutoffLabel: string | null;
   notes: string | null;
@@ -118,6 +123,7 @@ export function FixtureMatchdayHub({
   const lineupCandidates: LineupCandidatePlayer[] = squadPeople.map((p) => ({
     id: p.id,
     displayName: p.displayName,
+    nickname: p.nickname,
     shirtNumber: p.shirtNumber,
     preferredGroup: p.preferredGroup,
     preferredSlot: p.preferredSlot,
@@ -137,6 +143,22 @@ export function FixtureMatchdayHub({
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          {fixtureStatus !== "COMPLETED" && (
+            <AnnounceFixtureButton
+              teamName={teamName}
+              teamSlug={teamSlug}
+              fixtureId={fixtureId}
+              opponent={opponent}
+              competitionName={competitionName}
+              venueType={venueType}
+              venueName={venueName}
+              fallbackHomeVenue={fallbackHomeVenue}
+              kickoffIso={kickoffIso}
+              notes={notes}
+              variant="compact"
+            />
+          )}
+
           <Link
             href={`/teams/${teamSlug}/finances?fixtureId=${fixtureId}`}
             className="inline-flex items-center gap-1.5 rounded-xl border border-team-accent/40 bg-team-accent/15 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-team-accent/25"

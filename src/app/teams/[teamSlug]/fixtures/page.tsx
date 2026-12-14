@@ -50,6 +50,7 @@ export default async function TeamFixturesPage({
 
   const access = await getUserTeamAccess(user.id, team.id);
   if (!access) redirect("/dashboard");
+  if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
 
   const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
@@ -145,6 +146,7 @@ export default async function TeamFixturesPage({
       <FixturesListManager
         teamId={team.id}
         teamSlug={team.slug}
+        teamName={team.name}
         defaultVenue={team.homeVenue}
         defaultDurationMins={team.defaultDurationMins}
         competitions={competitions}

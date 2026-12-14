@@ -19,6 +19,7 @@ import {
 } from "@/app/actions/fixtures";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import { formatPence } from "@/lib/money";
+import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import type {
   KitPattern,
   MemberType,
@@ -29,6 +30,7 @@ import type {
 export interface MatchdaySquadPerson {
   id: string;
   displayName: string;
+  nickname: string | null;
   shirtNumber: number | null;
   preferredGroup: PositionGroup;
   preferredSlot: string;
@@ -125,15 +127,20 @@ export function AvailabilityAndSelectionTab({
 
   const handleCopyWhatsAppChase = async () => {
     const inNames =
-      availableList.map((p) => p.displayName).join(", ") || "None yet";
+      availableList
+        .map((p) => getPrimaryPlayerName(p.displayName, p.nickname))
+        .join(", ") || "None yet";
     const maybeNames =
       maybeList
-        .map((p) =>
-          p.rsvpNote ? `${p.displayName} (${p.rsvpNote})` : p.displayName
-        )
+        .map((p) => {
+          const name = getPrimaryPlayerName(p.displayName, p.nickname);
+          return p.rsvpNote ? `${name} (${p.rsvpNote})` : name;
+        })
         .join(", ") || "None";
     const waitingNames =
-      unrepliedList.map((p) => p.displayName).join(", ") || "Everyone replied!";
+      unrepliedList
+        .map((p) => getPrimaryPlayerName(p.displayName, p.nickname))
+        .join(", ") || "Everyone replied!";
 
     const text =
       `⚽ ${teamName} vs ${opponent}\n📅 ${kickoffLabel}` +
@@ -406,8 +413,13 @@ export function AvailabilityAndSelectionTab({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-sm font-bold text-white">
-                      {p.displayName}
+                      {getPrimaryPlayerName(p.displayName, p.nickname)}
                     </span>
+                    {hasDistinctNickname(p.displayName, p.nickname) && (
+                      <span className="truncate text-[11px] text-slate-400">
+                        ({p.displayName})
+                      </span>
+                    )}
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
                       {p.preferredSlot}
                     </span>

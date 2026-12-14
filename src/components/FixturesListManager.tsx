@@ -20,6 +20,7 @@ import {
   createFixtureAction,
   deleteMatchResultAction,
 } from "@/app/actions/fixtures";
+import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
 import type {
   CompetitionType,
   FixtureStatus,
@@ -57,6 +58,7 @@ export interface FixtureSummaryCard {
 export function FixturesListManager({
   teamId,
   teamSlug,
+  teamName,
   defaultVenue,
   defaultDurationMins,
   competitions,
@@ -65,6 +67,7 @@ export function FixturesListManager({
 }: {
   teamId: string;
   teamSlug: string;
+  teamName: string;
   defaultVenue: string | null;
   defaultDurationMins: number;
   competitions: CompetitionOption[];
@@ -483,13 +486,27 @@ export function FixturesListManager({
                     </span>
                   </div>
 
-                  <Link
-                    href={`/teams/${teamSlug}/fixtures/${fix.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow-sm transition hover:opacity-90"
-                  >
-                    RSVP & Pitch Lineup
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AnnounceFixtureButton
+                      teamName={teamName}
+                      teamSlug={teamSlug}
+                      fixtureId={fix.id}
+                      opponent={fix.opponent}
+                      competitionName={fix.competitionName}
+                      venueType={fix.venueType}
+                      venueName={fix.venueName}
+                      fallbackHomeVenue={defaultVenue}
+                      kickoffIso={fix.kickoffIso}
+                    />
+
+                    <Link
+                      href={`/teams/${teamSlug}/fixtures/${fix.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow-sm transition hover:opacity-90"
+                    >
+                      RSVP & Pitch Lineup
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             );

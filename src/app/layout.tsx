@@ -16,15 +16,29 @@ const barlow = Barlow_Condensed({
 });
 
 export const metadata: Metadata = {
-  title: "Touchline",
+  applicationName: "Touchline",
+  title: {
+    default: "Touchline",
+    template: "%s · Touchline",
+  },
   description:
     "Fixtures, lineups, availability, kitty and stats for grassroots football teams.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Touchline",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#0B0B0D",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

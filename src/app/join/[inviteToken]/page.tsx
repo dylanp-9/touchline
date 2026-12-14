@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Shield, CheckCircle2, ArrowRight } from "lucide-react";
+import { Shield, CheckCircle2, Clock, ArrowRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { MATCH_FORMATS } from "@/lib/formats";
@@ -70,6 +70,7 @@ export default async function JoinTeamClaimPage({
     .map((m) => ({
       id: m.id,
       displayName: m.displayName,
+      nickname: m.nickname,
       shirtNumber: m.shirtNumber,
       preferredGroup: m.preferredGroup,
       preferredSlot: m.preferredSlot,
@@ -123,27 +124,52 @@ export default async function JoinTeamClaimPage({
 
           <div className="mt-6">
             {alreadyClaimedProfile ? (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center">
-                <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400" />
-                <h2 className="mt-2 text-base font-bold text-white">
-                  You&apos;re already on this squad!
-                </h2>
-                <p className="mt-1 text-xs text-slate-300">
-                  Your account is linked to{" "}
-                  <strong>
-                    #{alreadyClaimedProfile.shirtNumber ?? "—"}{" "}
-                    {alreadyClaimedProfile.displayName}
-                  </strong>{" "}
-                  ({alreadyClaimedProfile.preferredSlot}).
-                </p>
-                <Link
-                  href={`/teams/${team.slug}`}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                >
-                  Open {team.name} Hub
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+              alreadyClaimedProfile.claimStatus === "PENDING" &&
+              team.club.ownerId !== currentUser?.id ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-center">
+                  <Clock className="mx-auto h-8 w-8 text-amber-400" />
+                  <h2 className="mt-2 text-base font-bold text-white">
+                    Claim Pending Manager Approval
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Your request for{" "}
+                    <strong>
+                      #{alreadyClaimedProfile.shirtNumber ?? "—"}{" "}
+                      {alreadyClaimedProfile.displayName}
+                    </strong>{" "}
+                    is waiting for manager approval.
+                  </p>
+                  <Link
+                    href={`/teams/${team.slug}`}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-amber-500"
+                  >
+                    View Claim Status
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400" />
+                  <h2 className="mt-2 text-base font-bold text-white">
+                    You&apos;re already on this squad!
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Your account is linked to{" "}
+                    <strong>
+                      #{alreadyClaimedProfile.shirtNumber ?? "—"}{" "}
+                      {alreadyClaimedProfile.displayName}
+                    </strong>{" "}
+                    ({alreadyClaimedProfile.preferredSlot}).
+                  </p>
+                  <Link
+                    href={`/teams/${team.slug}`}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    Open {team.name} Hub
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )
             ) : (
               <ClaimProfileClient
                 inviteToken={team.inviteToken}

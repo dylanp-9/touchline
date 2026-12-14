@@ -32,6 +32,9 @@ export default async function TeamSettingsPage({
   if (!access) {
     redirect("/dashboard");
   }
+  if (access.isPendingApproval) {
+    redirect(`/teams/${team.slug}?claimed=pending`);
+  }
 
   const navTeams = await getUserAccessibleTeams(user.id);
 

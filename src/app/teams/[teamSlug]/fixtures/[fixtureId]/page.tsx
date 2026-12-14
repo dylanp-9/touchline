@@ -53,6 +53,7 @@ export default async function FixtureDetailPage({
 
   const access = await getUserTeamAccess(user.id, team.id);
   if (!access) redirect("/dashboard");
+  if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
 
   const fixture = await prisma.fixture.findUnique({
     where: { id: fixtureId },
@@ -111,6 +112,7 @@ export default async function FixtureDetailPage({
     return {
       id: m.id,
       displayName: m.displayName,
+      nickname: m.nickname,
       shirtNumber: m.shirtNumber,
       preferredGroup: m.preferredGroup,
       preferredSlot: m.preferredSlot,
@@ -168,6 +170,7 @@ export default async function FixtureDetailPage({
     return {
       squadMemberId: m.id,
       displayName: m.displayName,
+      nickname: m.nickname,
       shirtNumber: lineupSlot?.shirtNumber ?? m.shirtNumber,
       preferredSlot: m.preferredSlot,
       appearanceType: defaultType,
@@ -259,6 +262,8 @@ export default async function FixtureDetailPage({
         competitionName={fixture.competition.name}
         venueType={fixture.venueType}
         venueName={fixture.venueName}
+        fallbackHomeVenue={team.homeVenue}
+        kickoffIso={fixture.kickoffAt.toISOString()}
         kickoffLabel={kickoffLabel}
         rsvpCutoffLabel={rsvpCutoffLabel}
         notes={fixture.notes}

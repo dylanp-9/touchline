@@ -39,6 +39,8 @@ export default async function TeamLeaguePage({
 
   const access = await getUserTeamAccess(user.id, teamCheck.id);
   if (!access) redirect("/dashboard");
+  if (access.isPendingApproval)
+    redirect(`/teams/${teamCheck.slug}?claimed=pending`);
 
   // Ensure active season + default competition exist
   let activeSeasonId = teamCheck.seasons[0]?.id;

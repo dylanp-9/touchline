@@ -9,6 +9,7 @@ import {
   Wallet,
   BarChart3,
   Trophy,
+  UserCog,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth-clubs";
 import { MATCH_FORMATS } from "@/lib/formats";
@@ -73,7 +74,7 @@ export function AppShell({
   return (
     <div
       style={themeStyle}
-      className="team-stadium-glow min-h-screen bg-ink-950 text-slate-100"
+      className="team-stadium-glow min-h-screen overflow-x-clip bg-ink-950 text-slate-100"
     >
       {/* Slim top bar */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-md">
@@ -132,6 +133,13 @@ export function AppShell({
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">New team</span>
+            </Link>
+            <Link
+              href="/account"
+              title="Account, nickname & password"
+              className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
+            >
+              <UserCog className="h-4 w-4" />
             </Link>
             <form action={logoutAction} className="shrink-0">
               <button
@@ -216,7 +224,7 @@ export function AppShell({
                 <Link
                   key={tab.key}
                   href={tab.href}
-                  className={`press flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold uppercase tracking-wide ${
+                  className={`press flex min-h-[52px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold uppercase tracking-wide ${
                     isCurr ? "text-team-text" : "text-slate-500"
                   }`}
                 >
