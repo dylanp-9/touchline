@@ -155,6 +155,7 @@ export default async function TeamSquadPage({
         teamId={team.id}
         teamSlug={team.slug}
         teamName={team.name}
+        teamFormat={team.format}
         inviteToken={team.inviteToken}
         unclaimedCount={unclaimedCount}
         primaryKitHex={team.primaryKitHex}

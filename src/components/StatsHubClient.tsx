@@ -100,6 +100,7 @@ type SortKey = "goals" | "assists" | "ga" | "apps" | "motm" | "cs" | "fines";
 export function StatsHubClient({
   teamId,
   teamSlug,
+  teamFormat = "ELEVEN_A_SIDE",
   canManage,
   statConfig,
   statOffsets,
@@ -116,6 +117,7 @@ export function StatsHubClient({
 }: {
   teamId: string;
   teamSlug: string;
+  teamFormat?: string;
   canManage: boolean;
   statConfig: TeamStatConfig;
   statOffsets: StatsSeasonOffsetRecord[];
@@ -551,19 +553,21 @@ export function StatsHubClient({
               <option value="FRIENDLY">Friendlies Only</option>
             </select>
 
-            <select
-              value={slotFilter}
-              onChange={(e) => setSlotFilter(e.target.value)}
-              aria-label="Filter by exact slot played"
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <option value="ALL">All Exact Slots</option>
-              {availableSlots.map((sl) => (
-                <option key={sl} value={sl}>
-                  Slot: {sl}
-                </option>
-              ))}
-            </select>
+            {teamFormat !== "FIVE_A_SIDE" && availableSlots.length > 0 && (
+              <select
+                value={slotFilter}
+                onChange={(e) => setSlotFilter(e.target.value)}
+                aria-label="Filter by exact slot played"
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <option value="ALL">All Exact Slots</option>
+                {availableSlots.map((sl) => (
+                  <option key={sl} value={sl}>
+                    Slot: {sl}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Position Group Pills (Rule #2!) + Log Stats */}
@@ -621,7 +625,7 @@ export function StatsHubClient({
             <span>Record (P / W / D / L)</span>
             <Trophy className="h-4 w-4 text-team-text" />
           </div>
-          <div className="mt-2 text-2xl font-black text-white">
+          <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
             {teamStats.played}P • {teamStats.won}W {teamStats.drawn}D{" "}
             {teamStats.lost}L
           </div>
@@ -660,7 +664,7 @@ export function StatsHubClient({
             <span>Goals & Clean Sheets</span>
             <Flame className="h-4 w-4 text-amber-400" />
           </div>
-          <div className="mt-2 text-2xl font-black text-white">
+          <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
             {teamStats.gf}{" "}
             <span className="text-sm font-medium text-slate-400">GF</span> /{" "}
             {teamStats.ga}{" "}
@@ -690,17 +694,20 @@ export function StatsHubClient({
             <span>Home vs Away & Discipline</span>
             <Shield className="h-4 w-4 text-sky-400" />
           </div>
-          <div className="mt-2 text-sm font-bold text-white">
+          <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
             Home: {teamStats.homeW}W / {teamStats.homeP}P • Away:{" "}
             {teamStats.awayW}W / {teamStats.awayP}P
           </div>
-          <div className="mt-1.5 flex items-center gap-2.5 text-xs">
+          <div className="mt-1.5 flex items-center gap-2.5 font-sans text-xs tabular-nums">
             <span className="font-bold text-amber-300">
               🟨 {totalDiscipline.y}
             </span>
-            <span className="font-bold text-purple-300">
-              ⏱️ {totalDiscipline.sb} Sin-Bin
-            </span>
+            {statConfig.cards &&
+              (teamFormat !== "FIVE_A_SIDE" || totalDiscipline.sb > 0) && (
+                <span className="font-bold text-purple-300">
+                  ⏱️ {totalDiscipline.sb} Sin-Bin
+                </span>
+              )}
             <span className="font-bold text-rose-400">
               🟥 {totalDiscipline.r}
             </span>
@@ -837,11 +844,22 @@ export function StatsHubClient({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[540px] text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
-              <tr>
-                <th className="px-4 py-3">Player</th>
-                <th className="px-3 py-3">Positions Played</th>
+          {(() => {
+            const showPositionsColumn =
+              teamFormat !== "FIVE_A_SIDE" &&
+              playerRows.some((p) => p.slotsPlayed.length > 0);
+            return (
+              <table
+                className={`w-full text-left text-xs ${
+                  showPositionsColumn ? "min-w-[540px]" : ""
+                }`}
+              >
+                <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">Player</th>
+                    {showPositionsColumn && (
+                      <th className="px-3 py-3">Positions Played</th>
+                    )}
                 {statConfig.appearances && (
                   <th className="px-3 py-3 text-center">
                     <button
@@ -930,7 +948,7 @@ export function StatsHubClient({
                 <tr>
                   <td
                     colSpan={
-                      3 +
+                      (showPositionsColumn ? 3 : 2) +
                       (statConfig.appearances ? 1 : 0) +
                       (statConfig.minutes ? 1 : 0) +
                       (statConfig.goals ? 1 : 0) +
@@ -970,22 +988,24 @@ export function StatsHubClient({
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5">
-                      {p.slotsPlayed.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {p.slotsPlayed.map((sp) => (
-                            <span
-                              key={sp}
-                              className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text"
-                            >
-                              {sp}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-600">—</span>
-                      )}
-                    </td>
+                    {showPositionsColumn && (
+                      <td className="px-3 py-2.5">
+                        {p.slotsPlayed.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {p.slotsPlayed.map((sp) => (
+                              <span
+                                key={sp}
+                                className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text"
+                              >
+                                {sp}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-600">—</span>
+                        )}
+                      </td>
+                    )}
                     {statConfig.appearances && (
                       <td className="px-3 py-2.5 text-center font-bold text-white">
                         {p.apps}
@@ -1041,6 +1061,8 @@ export function StatsHubClient({
               )}
             </tbody>
           </table>
+            );
+          })()}
         </div>
       </div>
 

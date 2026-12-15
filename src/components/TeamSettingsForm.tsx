@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Check, Save, Coins } from "lucide-react";
 import { updateTeamBrandingAction } from "@/app/actions/auth-clubs";
 import { MATCH_FORMAT_LIST } from "@/lib/formats";
@@ -39,6 +39,13 @@ export function TeamSettingsForm({
     team.format
   );
   const [feeMode, setFeeMode] = useState<MatchFeeMode>(team.matchFeeMode);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  useEffect(() => {
+    if (state?.success) {
+      setHasUnsavedChanges(false);
+    }
+  }, [state?.success]);
 
   if (!canManage) {
     return (
@@ -52,6 +59,7 @@ export function TeamSettingsForm({
   return (
     <form
       action={action}
+      onChange={() => setHasUnsavedChanges(true)}
       className="max-w-3xl space-y-8 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8"
     >
       <input type="hidden" name="teamId" value={team.id} />
@@ -171,7 +179,10 @@ export function TeamSettingsForm({
         <div className="grid gap-3 sm:grid-cols-3">
           <button
             type="button"
-            onClick={() => setFeeMode("FLAT_MATCH_FEE")}
+            onClick={() => {
+              setFeeMode("FLAT_MATCH_FEE");
+              setHasUnsavedChanges(true);
+            }}
             className={`rounded-xl border p-3.5 text-left transition ${
               feeMode === "FLAT_MATCH_FEE"
                 ? "border-team-accent bg-team-accent/15"
@@ -186,7 +197,10 @@ export function TeamSettingsForm({
 
           <button
             type="button"
-            onClick={() => setFeeMode("TIERED_APPEARANCE")}
+            onClick={() => {
+              setFeeMode("TIERED_APPEARANCE");
+              setHasUnsavedChanges(true);
+            }}
             className={`rounded-xl border p-3.5 text-left transition ${
               feeMode === "TIERED_APPEARANCE"
                 ? "border-team-accent bg-team-accent/15"
@@ -203,7 +217,10 @@ export function TeamSettingsForm({
 
           <button
             type="button"
-            onClick={() => setFeeMode("PITCH_COST_SPLIT")}
+            onClick={() => {
+              setFeeMode("PITCH_COST_SPLIT");
+              setHasUnsavedChanges(true);
+            }}
             className={`rounded-xl border p-3.5 text-left transition ${
               feeMode === "PITCH_COST_SPLIT"
                 ? "border-team-accent bg-team-accent/15"
@@ -219,20 +236,29 @@ export function TeamSettingsForm({
           </button>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-300">
-              {feeMode === "TIERED_APPEARANCE"
-                ? "Starter Fee (£)"
-                : "Flat Match Fee (£)"}
-            </label>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {feeMode === "FLAT_MATCH_FEE" || feeMode === "TIERED_APPEARANCE" ? (
+            <div>
+              <label className="block text-xs font-medium text-slate-300">
+                {feeMode === "TIERED_APPEARANCE"
+                  ? "Starter Fee (£)"
+                  : "Flat Match Fee (£)"}
+              </label>
+              <input
+                type="text"
+                name="starterFeePounds"
+                defaultValue={penceToInputPounds(team.starterFeePence)}
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+              />
+            </div>
+          ) : (
             <input
-              type="text"
+              type="hidden"
               name="starterFeePounds"
-              defaultValue={penceToInputPounds(team.starterFeePence)}
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+              value={penceToInputPounds(team.starterFeePence)}
             />
-          </div>
+          )}
+
           {feeMode === "TIERED_APPEARANCE" ? (
             <div>
               <label className="block text-xs font-medium text-slate-300">
@@ -252,17 +278,27 @@ export function TeamSettingsForm({
               value={penceToInputPounds(team.subPlayedFeePence)}
             />
           )}
-          <div>
-            <label className="block text-xs font-medium text-slate-300">
-              Pitch Split Cost (£)
-            </label>
+
+          {feeMode === "PITCH_COST_SPLIT" ? (
+            <div>
+              <label className="block text-xs font-medium text-slate-300">
+                Pitch Split Cost (£)
+              </label>
+              <input
+                type="text"
+                name="defaultPitchCostPounds"
+                defaultValue={penceToInputPounds(team.defaultPitchCostPence)}
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+              />
+            </div>
+          ) : (
             <input
-              type="text"
+              type="hidden"
               name="defaultPitchCostPounds"
-              defaultValue={penceToInputPounds(team.defaultPitchCostPence)}
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+              value={penceToInputPounds(team.defaultPitchCostPence)}
             />
-          </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-slate-300">
               Matchday No-Show Fine (£)
@@ -288,6 +324,22 @@ export function TeamSettingsForm({
           {isPending ? "Saving..." : "Save Badge, Kit & Settings"}
         </button>
       </div>
+
+      {hasUnsavedChanges && (
+        <div className="fixed bottom-16 left-4 right-4 z-40 mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-3 shadow-2xl backdrop-blur sm:bottom-4">
+          <span className="text-xs font-semibold text-slate-200">
+            You have unsaved changes
+          </span>
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow transition hover:opacity-90 disabled:opacity-60"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {isPending ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

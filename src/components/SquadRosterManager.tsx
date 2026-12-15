@@ -98,6 +98,7 @@ export function SquadRosterManager({
   teamId,
   teamSlug,
   teamName,
+  teamFormat = "ELEVEN_A_SIDE",
   inviteToken,
   unclaimedCount = 0,
   primaryKitHex,
@@ -112,6 +113,7 @@ export function SquadRosterManager({
   teamId: string;
   teamSlug: string;
   teamName: string;
+  teamFormat?: string;
   inviteToken: string;
   unclaimedCount?: number;
   primaryKitHex: string;
@@ -123,6 +125,8 @@ export function SquadRosterManager({
   canEditFinances: boolean;
   currentUserId: string;
 }) {
+  const isSmallSided =
+    teamFormat === "FIVE_A_SIDE" || teamFormat === "SEVEN_A_SIDE";
   const [localMembers, setLocalMembers] = useState<SquadMemberRow[]>(members);
   useEffect(() => {
     setLocalMembers((prev) => {
@@ -189,8 +193,9 @@ export function SquadRosterManager({
     const rawShirt = String(formData.get("shirtNumber") ?? "").trim();
     const parsedShirt = rawShirt ? parseInt(rawShirt, 10) : null;
     const shirtNumber = Number.isNaN(parsedShirt ?? NaN) ? null : parsedShirt;
+    const defaultSlot = isSmallSided ? "MID" : "CM";
     const preferredSlot =
-      String(formData.get("preferredSlot") ?? "CM").trim() || "CM";
+      String(formData.get("preferredSlot") ?? defaultSlot).trim() || defaultSlot;
     const preferredGroup = derivePositionGroup(preferredSlot);
     const isTreasurer = formData.get("isTreasurer") === "on";
     const isFineMaster = formData.get("isFineMaster") === "on";
@@ -593,18 +598,28 @@ export function SquadRosterManager({
                 </label>
                 <select
                   name="preferredSlot"
-                  defaultValue="CM"
+                  defaultValue={isSmallSided ? "MID" : "CM"}
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                 >
-                  {SLOT_OPTIONS.map((grp) => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.slots.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot} ({grp.group})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
+                  {isSmallSided ? (
+                    <>
+                      <option value="GK">GK</option>
+                      <option value="DEF">DEF</option>
+                      <option value="MID">MID</option>
+                      <option value="FWD">FWD</option>
+                      <option value="Unassigned">Unassigned</option>
+                    </>
+                  ) : (
+                    SLOT_OPTIONS.map((grp) => (
+                      <optgroup key={grp.group} label={grp.group}>
+                        {grp.slots.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot} ({grp.group})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -629,36 +644,38 @@ export function SquadRosterManager({
 
             {addMode === "SQUAD" && (
               <div className="grid gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Season Signing-On Tier
-                    </label>
-                    <Link
-                      href={`/teams/${teamSlug}/finances?tab=season-subs`}
-                      className="text-[11px] font-semibold text-team-text hover:underline"
+                {subTiers.length > 0 && !isSmallSided && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Season Signing-On Tier
+                      </label>
+                      <Link
+                        href={`/teams/${teamSlug}/finances?tab=season-subs`}
+                        className="text-[11px] font-semibold text-team-text hover:underline"
+                      >
+                        Edit tiers →
+                      </Link>
+                    </div>
+                    <select
+                      name="seasonSubTierId"
+                      defaultValue={
+                        (
+                          subTiers.find((t) => !t.exemptWeeklyMatchFee) ??
+                          subTiers[0]
+                        )?.id ?? ""
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
                     >
-                      Edit tiers →
-                    </Link>
+                      <option value="">No signing-on tier</option>
+                      {subTiers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({formatPence(t.amountPence)})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <select
-                    name="seasonSubTierId"
-                    defaultValue={
-                      (
-                        subTiers.find((t) => !t.exemptWeeklyMatchFee) ??
-                        subTiers[0]
-                      )?.id ?? ""
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
-                  >
-                    <option value="">No signing-on tier</option>
-                    {subTiers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({formatPence(t.amountPence)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                )}
 
                 <div className="flex flex-col justify-center gap-1.5 pt-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -692,16 +709,63 @@ export function SquadRosterManager({
                   </div>
                 </div>
 
-                <div className="flex items-center pt-2">
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-300">
-                    <input
-                      type="checkbox"
-                      name="postSeasonSubNow"
-                      className="rounded border-slate-600 bg-slate-900 text-emerald-500"
-                    />
-                    Post signing-on sub charge to ledger now
-                  </label>
-                </div>
+                {subTiers.length > 0 && !isSmallSided && (
+                  <div className="flex items-center pt-2">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                      <input
+                        type="checkbox"
+                        name="postSeasonSubNow"
+                        className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                      />
+                      Post signing-on sub charge to ledger now
+                    </label>
+                  </div>
+                )}
+
+                {subTiers.length > 0 && isSmallSided && (
+                  <details className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-800/80 bg-slate-900/40 px-3 py-2">
+                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+                      Optional: Season Signing-On Tier
+                    </summary>
+                    <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Season Signing-On Tier
+                          </label>
+                          <Link
+                            href={`/teams/${teamSlug}/finances?tab=season-subs`}
+                            className="text-[11px] font-semibold text-team-text hover:underline"
+                          >
+                            Edit tiers →
+                          </Link>
+                        </div>
+                        <select
+                          name="seasonSubTierId"
+                          defaultValue=""
+                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                        >
+                          <option value="">No signing-on tier</option>
+                          {subTiers.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({formatPence(t.amountPence)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-center pt-2">
+                        <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                          <input
+                            type="checkbox"
+                            name="postSeasonSubNow"
+                            className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                          />
+                          Post signing-on sub charge to ledger now
+                        </label>
+                      </div>
+                    </div>
+                  </details>
+                )}
               </div>
             )}
 
@@ -825,7 +889,11 @@ export function SquadRosterManager({
                         </span>
                       )}
                       <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-team-text">
-                        {member.preferredGroup} • {member.preferredSlot}
+                        {isSmallSided || member.preferredGroup === member.preferredSlot
+                          ? member.preferredSlot === "Unassigned"
+                            ? "Unassigned"
+                            : member.preferredGroup
+                          : `${member.preferredGroup} • ${member.preferredSlot}`}
                       </span>
 
                       {member.memberType === "GUEST" ? (

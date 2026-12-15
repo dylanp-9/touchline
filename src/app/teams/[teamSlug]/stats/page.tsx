@@ -212,6 +212,7 @@ export default async function TeamStatsPage({
       <StatsHubClient
         teamId={team.id}
         teamSlug={team.slug}
+        teamFormat={team.format}
         canManage={access.isManager}
         statConfig={resolveTeamStatConfig(team.statConfig)}
         statOffsets={statOffsetRecords}
