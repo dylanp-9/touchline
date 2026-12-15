@@ -15,7 +15,9 @@ import {
   X,
   Trash2,
   ClipboardList,
+  Camera,
 } from "lucide-react";
+import { ScreenshotImportModal } from "@/components/ScreenshotImportModal";
 import {
   createFixtureAction,
   deleteMatchResultAction,
@@ -94,6 +96,7 @@ export function FixturesListManager({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
   const [logStatsFixtureId, setLogStatsFixtureId] = useState<string | null>(null);
+  const [showScreenshotModal, setShowScreenshotModal] = useState(false);
 
   const handleDeleteResult = (fixtureId: string) => {
     setDeleteError(null);
@@ -118,7 +121,16 @@ export function FixturesListManager({
   return (
     <div className="space-y-6">
       {canManage && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setShowScreenshotModal(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-team-accent/40 bg-team-accent/15 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-team-accent/25"
+          >
+            <Camera className="h-4 w-4 text-team-text" />
+            Upload Screenshot
+          </button>
+
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
@@ -623,6 +635,19 @@ export function FixturesListManager({
             />
           );
         })()}
+
+      {canManage && (
+        <ScreenshotImportModal
+          open={showScreenshotModal}
+          onClose={() => setShowScreenshotModal(false)}
+          teamId={teamId}
+          teamSlug={teamSlug}
+          teamName={teamName}
+          competitions={competitions.map((c) => ({ id: c.id, name: c.name }))}
+          defaultCompetitionId={competitions[0]?.id}
+          initialMode="fixtures"
+        />
+      )}
     </div>
   );
 }

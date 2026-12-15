@@ -19,7 +19,9 @@ import {
   Play,
   Trophy,
   Trash2,
+  Camera,
 } from "lucide-react";
+import { ScreenshotImportModal } from "@/components/ScreenshotImportModal";
 import {
   LEAGUE_PROVIDER_META,
   SAMPLE_FA_TABLE_TEXT,
@@ -149,6 +151,7 @@ export function LeagueHubClient({
   const [isPending, startTransition] = useTransition();
   const [isTestingApi, setIsTestingApi] = useState(false);
   const [confirmDeleteResultId, setConfirmDeleteResultId] = useState<string | null>(null);
+  const [showScreenshotModal, setShowScreenshotModal] = useState(false);
 
   const bookmarkletAnchorRef = useRef<HTMLAnchorElement | null>(null);
 
@@ -789,6 +792,14 @@ export function LeagueHubClient({
                   {lbl}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setShowScreenshotModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-team-accent/40 bg-team-accent/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-team-accent/25"
+              >
+                <Camera className="h-3.5 w-3.5 text-team-text" />
+                Upload Screenshot
+              </button>
             </div>
           </div>
 
@@ -1143,6 +1154,15 @@ export function LeagueHubClient({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowScreenshotModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-team-accent/40 bg-team-accent/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-team-accent/25"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-team-text" />
+                    Upload Screenshot
+                  </button>
+
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
                     <Upload className="h-3.5 w-3.5" />
                     Upload `.csv` / `.ics`
@@ -1332,6 +1352,28 @@ export function LeagueHubClient({
             </div>
           )}
         </div>
+      )}
+
+      {canManage && (
+        <ScreenshotImportModal
+          open={showScreenshotModal}
+          onClose={() => setShowScreenshotModal(false)}
+          teamId={teamId}
+          teamSlug={teamSlug}
+          teamName={teamName}
+          clubName={clubName}
+          teamAlias={teamAlias}
+          competitions={competitions.map((c) => ({ id: c.id, name: c.name }))}
+          defaultCompetitionId={activeComp.id}
+          initialMode={
+            studioTab === "smart-import" && importKind === "fixtures"
+              ? "fixtures"
+              : studioTab === "smart-import" && importKind === "results"
+              ? "results"
+              : "league_table"
+          }
+          onSaved={(msg) => setToast({ kind: "ok", text: msg })}
+        />
       )}
     </div>
   );
