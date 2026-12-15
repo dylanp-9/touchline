@@ -51,30 +51,32 @@ export default async function FixtureDetailPage({
 
   if (!team) notFound();
 
-  const access = await getUserTeamAccess(user.id, team.id);
+  const [access, navTeams, fixture] = await Promise.all([
+    getUserTeamAccess(user.id, team.id),
+    getUserAccessibleTeams(user.id),
+    prisma.fixture.findUnique({
+      where: { id: fixtureId },
+      include: {
+        competition: {
+          include: {
+            season: true,
+          },
+        },
+        availabilities: true,
+        selections: true,
+        appearances: true,
+        motmVotes: true,
+        lineupPeriods: {
+          include: {
+            slots: true,
+          },
+          orderBy: { periodOrder: "asc" },
+        },
+      },
+    }),
+  ]);
   if (!access) redirect("/dashboard");
   if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
-
-  const fixture = await prisma.fixture.findUnique({
-    where: { id: fixtureId },
-    include: {
-      competition: {
-        include: {
-          season: true,
-        },
-      },
-      availabilities: true,
-      selections: true,
-      appearances: true,
-      motmVotes: true,
-      lineupPeriods: {
-        include: {
-          slots: true,
-        },
-        orderBy: { periodOrder: "asc" },
-      },
-    },
-  });
 
   if (!fixture || fixture.competition.season.teamId !== team.id) {
     notFound();
@@ -97,7 +99,6 @@ export default async function FixtureDetailPage({
     periodsRaw = [createdPeriod];
   }
 
-  const navTeams = await getUserAccessibleTeams(user.id);
   const ledger = computeLedgerBalances(team.ledgerEntries);
 
   const rsvpByMember = new Map(

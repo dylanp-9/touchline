@@ -25,8 +25,10 @@ export default async function TeamFinancesPage({
   params: Promise<{ teamSlug: string }>;
   searchParams: Promise<{ fixtureId?: string; tab?: string }>;
 }) {
-  const { teamSlug } = await params;
-  const { fixtureId, tab } = await searchParams;
+  const [{ teamSlug }, { fixtureId, tab }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const user = await requireUser(`/teams/${teamSlug}/finances`);
 
   const team = await prisma.team.findUnique({
@@ -79,11 +81,13 @@ export default async function TeamFinancesPage({
 
   if (!team) notFound();
 
-  const access = await getUserTeamAccess(user.id, team.id);
+  const [access, navTeams] = await Promise.all([
+    getUserTeamAccess(user.id, team.id),
+    getUserAccessibleTeams(user.id),
+  ]);
   if (!access) redirect("/dashboard");
   if (access.isPendingApproval) redirect(`/teams/${team.slug}?claimed=pending`);
 
-  const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
   const ledger = computeLedgerBalances(team.ledgerEntries);
   const activeSeason = team.seasons[0] ?? null;

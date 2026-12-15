@@ -182,6 +182,8 @@ model Club {
   owner       User             @relation("ClubOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   memberships ClubMembership[]
   teams       Team[]
+
+  @@index([ownerId])
 }
 
 model ClubMembership {
@@ -195,6 +197,7 @@ model ClubMembership {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([clubId, userId])
+  @@index([userId])
 }
 
 model Team {
@@ -282,6 +285,7 @@ model SquadMember {
 
   @@unique([teamId, userId])
   @@index([teamId])
+  @@index([userId])
 }
 
 model Season {
@@ -300,6 +304,7 @@ model Season {
   ledgerEntries LedgerEntry[]
 
   @@index([teamId])
+  @@index([teamId, isActive])
 }
 
 model SeasonSubTier {
@@ -388,6 +393,7 @@ model Availability {
   squadMember   SquadMember @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
 
   @@unique([fixtureId, squadMemberId])
+  @@index([squadMemberId])
 }
 
 model MatchdaySelection {
@@ -402,6 +408,7 @@ model MatchdaySelection {
   squadMember   SquadMember @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
 
   @@unique([fixtureId, squadMemberId])
+  @@index([squadMemberId])
 }
 
 model LineupPeriod {

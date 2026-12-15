@@ -1,7 +1,8 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import type { NavTeamSummary } from "@/components/AppShell";
 
-export async function getUserAccessibleTeams(
+export const getUserAccessibleTeams = cache(async function getUserAccessibleTeams(
   userId: string
 ): Promise<NavTeamSummary[]> {
   const teams = await prisma.team.findMany({
@@ -36,4 +37,4 @@ export async function getUserAccessibleTeams(
     badgeDataUrl: null,
     clubName: t.club.name,
   }));
-}
+});

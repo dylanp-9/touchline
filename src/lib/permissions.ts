@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
 export const MAX_CREST_BYTES = 350 * 1024; // Strict 350 KB server-side cap for Base64 crest data URLs
@@ -45,7 +46,7 @@ export interface TeamAccessContext {
   memberId: string | null;
 }
 
-export async function getUserTeamAccess(
+export const getUserTeamAccess = cache(async function getUserTeamAccess(
   userId: string,
   teamId: string
 ): Promise<TeamAccessContext | null> {
@@ -121,7 +122,7 @@ export async function getUserTeamAccess(
     isPendingApproval: false,
     memberId: member?.id ?? null,
   };
-}
+});
 
 /**
  * Cross-team IDOR prevention helpers: verify child entities belong strictly to `teamId`

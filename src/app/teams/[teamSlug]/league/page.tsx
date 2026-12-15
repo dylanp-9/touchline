@@ -37,7 +37,10 @@ export default async function TeamLeaguePage({
 
   if (!teamCheck) notFound();
 
-  const access = await getUserTeamAccess(user.id, teamCheck.id);
+  const [access, navTeams] = await Promise.all([
+    getUserTeamAccess(user.id, teamCheck.id),
+    getUserAccessibleTeams(user.id),
+  ]);
   if (!access) redirect("/dashboard");
   if (access.isPendingApproval)
     redirect(`/teams/${teamCheck.slug}?claimed=pending`);
@@ -78,26 +81,28 @@ export default async function TeamLeaguePage({
     orderBy: { createdAt: "asc" },
   });
 
-  for (const comp of initialComps) {
-    const src = await ensureLeagueSourceWithApiKey(
-      teamCheck.id,
-      comp.id,
-      comp.externalTeamAlias ?? teamCheck.name
-    );
+  await Promise.all(
+    initialComps.map(async (comp) => {
+      const src = await ensureLeagueSourceWithApiKey(
+        teamCheck.id,
+        comp.id,
+        comp.externalTeamAlias ?? teamCheck.name
+      );
 
-    if (
-      src.autoSyncEnabled &&
-      (src.sourceUrl?.trim() || src.icalFeedUrl?.trim())
-    ) {
-      const intervalMs = Math.max(1, src.syncIntervalHours) * 60 * 60 * 1000;
-      const isStale =
-        !src.lastSyncedAt ||
-        Date.now() - src.lastSyncedAt.getTime() >= intervalMs;
-      if (isStale) {
-        await executeRemoteSourcePull(src.id, "AUTO_REFRESH");
+      if (
+        src.autoSyncEnabled &&
+        (src.sourceUrl?.trim() || src.icalFeedUrl?.trim())
+      ) {
+        const intervalMs = Math.max(1, src.syncIntervalHours) * 60 * 60 * 1000;
+        const isStale =
+          !src.lastSyncedAt ||
+          Date.now() - src.lastSyncedAt.getTime() >= intervalMs;
+        if (isStale) {
+          await executeRemoteSourcePull(src.id, "AUTO_REFRESH");
+        }
       }
-    }
-  }
+    })
+  );
 
   // Reload competitions with fresh standings, division results, source config & sync logs
   const compsWithData = await prisma.competition.findMany({
@@ -111,7 +116,6 @@ export default async function TeamLeaguePage({
     orderBy: { createdAt: "asc" },
   });
 
-  const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[teamCheck.format];
 
   const competitionsData: CompetitionLeagueData[] = compsWithData.map((c) => {

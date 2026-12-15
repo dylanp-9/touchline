@@ -28,15 +28,16 @@ export default async function TeamSettingsPage({
     notFound();
   }
 
-  const access = await getUserTeamAccess(user.id, team.id);
+  const [access, navTeams] = await Promise.all([
+    getUserTeamAccess(user.id, team.id),
+    getUserAccessibleTeams(user.id),
+  ]);
   if (!access) {
     redirect("/dashboard");
   }
   if (access.isPendingApproval) {
     redirect(`/teams/${team.slug}?claimed=pending`);
   }
-
-  const navTeams = await getUserAccessibleTeams(user.id);
 
   return (
     <AppShell

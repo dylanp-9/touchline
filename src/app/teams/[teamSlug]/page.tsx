@@ -25,8 +25,10 @@ export default async function TeamOverviewPage({
   params: Promise<{ teamSlug: string }>;
   searchParams: Promise<{ claimed?: string; alreadyClaimed?: string }>;
 }) {
-  const { teamSlug } = await params;
-  const { claimed, alreadyClaimed } = await searchParams;
+  const [{ teamSlug }, { claimed, alreadyClaimed }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const user = await requireUser(`/teams/${teamSlug}`);
 
   const team = await prisma.team.findUnique({
@@ -50,12 +52,34 @@ export default async function TeamOverviewPage({
     notFound();
   }
 
-  const access = await getUserTeamAccess(user.id, team.id);
+  const activeSeason = team.seasons[0] ?? null;
+  const competitionIds = activeSeason?.competitions.map((c) => c.id) ?? [];
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [access, navTeams, upcoming] = await Promise.all([
+    getUserTeamAccess(user.id, team.id),
+    getUserAccessibleTeams(user.id),
+    competitionIds.length
+      ? prisma.fixture.findMany({
+          where: {
+            competitionId: { in: competitionIds },
+            kickoffAt: { gte: startOfToday },
+            status: { not: "COMPLETED" },
+          },
+          orderBy: { kickoffAt: "asc" },
+          take: 4,
+          include: {
+            competition: { select: { name: true } },
+            availabilities: { select: { squadMemberId: true, status: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
   if (!access) {
     redirect("/dashboard");
   }
 
-  const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
   const ledger = computeLedgerBalances(team.ledgerEntries);
   const canSeeClubFinances = access.isManager || access.isTreasurer;
@@ -122,26 +146,6 @@ export default async function TeamOverviewPage({
     (m) => m.userId !== null && m.claimStatus === "PENDING"
   );
 
-  const activeSeason = team.seasons[0] ?? null;
-  const competitionIds = activeSeason?.competitions.map((c) => c.id) ?? [];
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-
-  const upcoming = competitionIds.length
-    ? await prisma.fixture.findMany({
-        where: {
-          competitionId: { in: competitionIds },
-          kickoffAt: { gte: startOfToday },
-          status: { not: "COMPLETED" },
-        },
-        orderBy: { kickoffAt: "asc" },
-        take: 4,
-        include: {
-          competition: { select: { name: true } },
-          availabilities: { select: { squadMemberId: true, status: true } },
-        },
-      })
-    : [];
   const nextMatch = upcoming[0] ?? null;
   const laterMatches = upcoming.slice(1);
 
