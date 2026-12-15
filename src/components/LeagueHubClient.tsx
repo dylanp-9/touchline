@@ -669,7 +669,7 @@ export function LeagueHubClient({
                   <th className="px-3 py-3 text-center sm:px-3">Pts</th>
                   <th
                     className={`px-4 py-3 text-right ${
-                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                      showFullTableMobile ? "" : "hidden md:table-cell"
                     }`}
                   >
                     Form
@@ -745,7 +745,7 @@ export function LeagueHubClient({
                     </td>
                     <td
                       className={`px-4 py-2.5 text-right ${
-                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                        showFullTableMobile ? "" : "hidden md:table-cell"
                       }`}
                     >
                       {row.form ? (

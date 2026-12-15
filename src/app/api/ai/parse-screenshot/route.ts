@@ -14,6 +14,7 @@ export interface ScreenshotLeagueTableRow {
   goalsAgainst: number;
   goalDifference: number;
   points: number;
+  form: string | null;
 }
 
 export interface ScreenshotFixtureRow {
@@ -127,6 +128,7 @@ function buildPrompt(
       '- "goalsAgainst": integer',
       '- "goalDifference": integer',
       '- "points": integer',
+      '- "form": string | null (recent form up to 5 characters of W/D/L, e.g. "WWDLW", or null if not visible. Extract the Form column whether it appears as letters (W, D, L) OR coloured dots/circles/pills where green = W, grey/amber/yellow = D, red = L, preserving left-to-right order)',
       "If a column like goalDifference is missing, calculate it as goalsFor - goalsAgainst.",
       "If no standings table is visible, return [].",
     ].join("\n");
@@ -202,6 +204,12 @@ function validateAndCleanRows(
           ? toInt(obj.goalDifference, goalsFor - goalsAgainst)
           : goalsFor - goalsAgainst;
 
+      const rawForm =
+        typeof obj.form === "string"
+          ? obj.form.toUpperCase().replace(/[^WDL]/g, "").slice(0, 5)
+          : "";
+      const form = rawForm.length > 0 ? rawForm : null;
+
       out.push({
         teamName,
         played: Math.max(0, toInt(obj.played, 0)),
@@ -212,6 +220,7 @@ function validateAndCleanRows(
         goalsAgainst: Math.max(0, goalsAgainst),
         goalDifference,
         points: toInt(obj.points, 0),
+        form,
       });
     }
     return out;

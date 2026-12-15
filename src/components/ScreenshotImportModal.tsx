@@ -345,7 +345,7 @@ export function ScreenshotImportModal({
             goalsAgainst: Math.max(0, Math.trunc(r.goalsAgainst)),
             goalDiff: Math.trunc(r.goalDifference),
             points: Math.trunc(r.points),
-            form: null,
+            form: r.form ?? null,
           }));
       } else if (mode === "fixtures") {
         fixtures = fixtureRows
@@ -607,6 +607,7 @@ export function ScreenshotImportModal({
                           goalsAgainst: 0,
                           goalDifference: 0,
                           points: 0,
+                          form: null,
                         },
                       ]);
                     } else if (mode === "fixtures") {
@@ -656,6 +657,7 @@ export function ScreenshotImportModal({
                         <th className="w-14 px-1.5 py-2 text-center">GA</th>
                         <th className="w-14 px-1.5 py-2 text-center">GD</th>
                         <th className="w-16 px-1.5 py-2 text-center">Pts</th>
+                        <th className="w-20 px-1.5 py-2 text-center">Form</th>
                         <th className="w-10 px-2 py-2 text-center"></th>
                       </tr>
                     </thead>
@@ -708,6 +710,28 @@ export function ScreenshotImportModal({
                               />
                             </td>
                           ))}
+                          <td className="px-1 py-1.5">
+                            <input
+                              type="text"
+                              maxLength={5}
+                              placeholder="WWDLW"
+                              value={row.form ?? ""}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                  .toUpperCase()
+                                  .replace(/[^WDL]/g, "")
+                                  .slice(0, 5);
+                                setTableRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx
+                                      ? { ...r, form: val.length > 0 ? val : null }
+                                      : r
+                                  )
+                                );
+                              }}
+                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-1.5 py-1 text-center text-xs uppercase tracking-wider text-white placeholder:text-slate-600 focus:border-team-accent focus:outline-none"
+                            />
+                          </td>
                           <td className="px-2 py-1.5 text-center">
                             <button
                               type="button"
