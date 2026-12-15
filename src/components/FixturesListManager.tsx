@@ -14,12 +14,19 @@ import {
   CheckCircle2,
   X,
   Trash2,
+  ClipboardList,
 } from "lucide-react";
 import {
   createFixtureAction,
   deleteMatchResultAction,
 } from "@/app/actions/fixtures";
 import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
+import {
+  MatchStatsBatchModal,
+  type BatchStatsExistingAppearance,
+  type BatchStatsSquadMember,
+} from "@/components/MatchStatsBatchModal";
+import type { TeamStatConfig } from "@/lib/stat-config";
 import type {
   CompetitionType,
   FixtureStatus,
@@ -52,6 +59,7 @@ export interface FixtureSummaryCard {
   unrepliedCount: number;
   selectedCount: number;
   myRsvp: "AVAILABLE" | "MAYBE" | "UNAVAILABLE" | null;
+  appearances: BatchStatsExistingAppearance[];
 }
 
 export function FixturesListManager({
@@ -62,6 +70,8 @@ export function FixturesListManager({
   defaultDurationMins,
   competitions,
   fixtures,
+  squadMembers,
+  statConfig,
   canManage,
 }: {
   teamId: string;
@@ -71,6 +81,8 @@ export function FixturesListManager({
   defaultDurationMins: number;
   competitions: CompetitionOption[];
   fixtures: FixtureSummaryCard[];
+  squadMembers: BatchStatsSquadMember[];
+  statConfig: TeamStatConfig;
   canManage: boolean;
 }) {
   const [state, action, isPending] = useActionState(createFixtureAction, null);
@@ -81,6 +93,7 @@ export function FixturesListManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
+  const [logStatsFixtureId, setLogStatsFixtureId] = useState<string | null>(null);
 
   const handleDeleteResult = (fixtureId: string) => {
     setDeleteError(null);
@@ -545,6 +558,16 @@ export function FixturesListManager({
                 >
                   View Match
                 </Link>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setLogStatsFixtureId(fix.id)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-team-accent/40 bg-team-accent/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-team-accent/25"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5 text-team-text" />
+                    Log Stats
+                  </button>
+                )}
                 {canManage &&
                   (confirmDeleteId === fix.id ? (
                     <div className="inline-flex items-center gap-1.5">
@@ -581,6 +604,25 @@ export function FixturesListManager({
           ))}
         </div>
       )}
+
+      {canManage &&
+        logStatsFixtureId &&
+        (() => {
+          const targetFixture = completed.find(
+            (f) => f.id === logStatsFixtureId
+          );
+          if (!targetFixture) return null;
+          return (
+            <MatchStatsBatchModal
+              teamId={teamId}
+              fixture={targetFixture}
+              squadMembers={squadMembers}
+              statConfig={statConfig}
+              defaultDurationMins={defaultDurationMins}
+              onClose={() => setLogStatsFixtureId(null)}
+            />
+          );
+        })()}
     </div>
   );
 }

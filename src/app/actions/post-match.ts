@@ -10,7 +10,8 @@ import {
 } from "@/lib/permissions";
 import { derivePositionGroup } from "@/lib/formats";
 import { calculateMatchFeesPence } from "@/lib/fee-calculator";
-import type { AppearanceType, MatchFeeMode } from "@prisma/client";
+import { resolveTeamStatConfig, type TeamStatConfig } from "@/lib/stat-config";
+import type { AppearanceType, MatchFeeMode, Prisma } from "@prisma/client";
 
 function revalidateMatchPaths(teamSlug: string, fixtureId: string) {
   revalidatePath("/dashboard");
@@ -647,4 +648,296 @@ export async function upsertPlayerMatchStatAction(payload: {
 
   revalidateMatchPaths(payload.teamSlug, resolvedFixtureId);
   return { success: "Player stats saved." };
+}
+
+export interface MatchStatBatchEntry {
+  squadMemberId: string;
+  played: boolean;
+  appearanceType?: AppearanceType;
+  minutesPlayed?: number;
+  goals?: number;
+  assists?: number;
+  cleanSheet?: boolean;
+  yellowCards?: number;
+  redCards?: number;
+  sinBins?: number;
+  isMotm?: boolean;
+}
+
+/**
+ * Batch-save AppearanceStat rows for a single completed fixture in one transaction.
+ * Unchecked (not played) players have their AppearanceStat row removed for this fixture.
+ */
+export async function saveMatchStatsBatchAction(
+  teamId: string,
+  fixtureId: string,
+  entries: MatchStatBatchEntry[]
+): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can log match stats." };
+  }
+
+  const fixture = await verifyFixtureBelongsToTeam(fixtureId, teamId);
+  if (!fixture) {
+    return { error: "Fixture not found on this team." };
+  }
+  if (fixture.status !== "COMPLETED") {
+    return { error: "Match stats can only be logged for completed fixtures." };
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: {
+      slug: true,
+      squad: {
+        select: {
+          id: true,
+          preferredSlot: true,
+        },
+      },
+    },
+  });
+  if (!team) {
+    return { error: "Team not found." };
+  }
+
+  const squadById = new Map(team.squad.map((m) => [m.id, m]));
+  const playedEntries = entries.filter(
+    (e) => e.played && squadById.has(e.squadMemberId)
+  );
+  const playedIds = playedEntries.map((e) => e.squadMemberId);
+
+  const clampInt = (n: unknown) =>
+    Math.max(0, Math.trunc(Number.isFinite(Number(n)) ? Number(n) : 0));
+
+  await prisma.$transaction(async (tx) => {
+    await tx.appearanceStat.deleteMany({
+      where: {
+        fixtureId,
+        squadMemberId: { notIn: playedIds },
+      },
+    });
+
+    for (const entry of playedEntries) {
+      const member = squadById.get(entry.squadMemberId)!;
+      const startingSlot = member.preferredSlot || "CM";
+      const positionGroup = derivePositionGroup(startingSlot);
+      const appearanceType: AppearanceType =
+        entry.appearanceType === "SUB_PLAYED" ||
+        entry.appearanceType === "UNUSED_SUB"
+          ? entry.appearanceType
+          : "STARTER";
+
+      await tx.appearanceStat.upsert({
+        where: {
+          fixtureId_squadMemberId: {
+            fixtureId,
+            squadMemberId: entry.squadMemberId,
+          },
+        },
+        update: {
+          ...(entry.appearanceType !== undefined ? { appearanceType } : {}),
+          ...(entry.minutesPlayed !== undefined
+            ? { minutesPlayed: clampInt(entry.minutesPlayed) }
+            : {}),
+          ...(entry.goals !== undefined
+            ? { goals: clampInt(entry.goals) }
+            : {}),
+          ...(entry.assists !== undefined
+            ? { assists: clampInt(entry.assists) }
+            : {}),
+          ...(entry.cleanSheet !== undefined
+            ? { cleanSheet: Boolean(entry.cleanSheet) }
+            : {}),
+          ...(entry.yellowCards !== undefined
+            ? { yellowCards: clampInt(entry.yellowCards) }
+            : {}),
+          ...(entry.redCards !== undefined
+            ? { redCards: clampInt(entry.redCards) }
+            : {}),
+          ...(entry.sinBins !== undefined
+            ? { sinBins: clampInt(entry.sinBins) }
+            : {}),
+          ...(entry.isMotm !== undefined
+            ? { isMotm: Boolean(entry.isMotm) }
+            : {}),
+        },
+        create: {
+          fixtureId,
+          squadMemberId: entry.squadMemberId,
+          appearanceType,
+          startingSlot,
+          positionGroup,
+          minutesPlayed: clampInt(entry.minutesPlayed ?? 0),
+          goals: clampInt(entry.goals ?? 0),
+          assists: clampInt(entry.assists ?? 0),
+          cleanSheet: Boolean(entry.cleanSheet ?? false),
+          yellowCards: clampInt(entry.yellowCards ?? 0),
+          redCards: clampInt(entry.redCards ?? 0),
+          sinBins: clampInt(entry.sinBins ?? 0),
+          isMotm: Boolean(entry.isMotm ?? false),
+        },
+      });
+    }
+  });
+
+  revalidateMatchPaths(team.slug, fixtureId);
+  return { success: "Match stats saved." };
+}
+
+export async function updateTeamStatConfigAction(payload: {
+  teamId: string;
+  teamSlug: string;
+  config: TeamStatConfig;
+}): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, payload.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can customize stat columns." };
+  }
+
+  const sanitized = resolveTeamStatConfig(payload.config);
+
+  await prisma.team.update({
+    where: { id: payload.teamId },
+    data: {
+      statConfig: sanitized as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  revalidatePath(`/teams/${payload.teamSlug}/stats`);
+  return { success: "Stats preferences saved." };
+}
+
+export type StatOffsetDeltas = Partial<
+  Record<
+    | "appearances"
+    | "goals"
+    | "assists"
+    | "cleanSheets"
+    | "motm"
+    | "yellowCards"
+    | "redCards"
+    | "sinBins"
+    | "minutes",
+    number
+  >
+>;
+
+export async function adjustPlayerStatsAction(payload: {
+  teamId: string;
+  teamSlug: string;
+  seasonId: string | null;
+  squadMemberId: string;
+  deltas: StatOffsetDeltas;
+}): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, payload.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can adjust player stats." };
+  }
+
+  const member = await verifyMemberBelongsToTeam(
+    payload.squadMemberId,
+    payload.teamId
+  );
+  if (!member) {
+    return { error: "Squad member not found on this team." };
+  }
+
+  let resolvedSeasonId: string | null = null;
+  if (payload.seasonId && payload.seasonId !== "ALL_TIME") {
+    const season = await prisma.season.findFirst({
+      where: { id: payload.seasonId, teamId: payload.teamId },
+      select: { id: true },
+    });
+    if (!season) {
+      return { error: "Selected season not found on this team." };
+    }
+    resolvedSeasonId = season.id;
+  } else {
+    let activeSeason = await prisma.season.findFirst({
+      where: { teamId: payload.teamId, isActive: true },
+      select: { id: true },
+    });
+    if (!activeSeason) {
+      activeSeason = await prisma.season.create({
+        data: {
+          teamId: payload.teamId,
+          name: "2026/27 Season",
+          isActive: true,
+          startDate: new Date(),
+        },
+        select: { id: true },
+      });
+    }
+    resolvedSeasonId = activeSeason.id;
+  }
+
+  const toInt = (val: unknown) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.trunc(n) : 0;
+  };
+
+  const dApps = toInt(payload.deltas.appearances);
+  const dGoals = toInt(payload.deltas.goals);
+  const dAssists = toInt(payload.deltas.assists);
+  const dCs = toInt(payload.deltas.cleanSheets);
+  const dMotm = toInt(payload.deltas.motm);
+  const dYellow = toInt(payload.deltas.yellowCards);
+  const dRed = toInt(payload.deltas.redCards);
+  const dSinBin = toInt(payload.deltas.sinBins);
+  const dMins = toInt(payload.deltas.minutes);
+
+  if (
+    dApps === 0 &&
+    dGoals === 0 &&
+    dAssists === 0 &&
+    dCs === 0 &&
+    dMotm === 0 &&
+    dYellow === 0 &&
+    dRed === 0 &&
+    dSinBin === 0 &&
+    dMins === 0
+  ) {
+    return { error: "No stat adjustments to apply." };
+  }
+
+  await prisma.seasonStatOffset.upsert({
+    where: {
+      seasonId_squadMemberId: {
+        seasonId: resolvedSeasonId,
+        squadMemberId: member.id,
+      },
+    },
+    update: {
+      ...(dApps !== 0 ? { appearances: { increment: dApps } } : {}),
+      ...(dGoals !== 0 ? { goals: { increment: dGoals } } : {}),
+      ...(dAssists !== 0 ? { assists: { increment: dAssists } } : {}),
+      ...(dCs !== 0 ? { cleanSheets: { increment: dCs } } : {}),
+      ...(dMotm !== 0 ? { motm: { increment: dMotm } } : {}),
+      ...(dYellow !== 0 ? { yellowCards: { increment: dYellow } } : {}),
+      ...(dRed !== 0 ? { redCards: { increment: dRed } } : {}),
+      ...(dSinBin !== 0 ? { sinBins: { increment: dSinBin } } : {}),
+      ...(dMins !== 0 ? { minutes: { increment: dMins } } : {}),
+    },
+    create: {
+      seasonId: resolvedSeasonId,
+      squadMemberId: member.id,
+      appearances: dApps,
+      goals: dGoals,
+      assists: dAssists,
+      cleanSheets: dCs,
+      motm: dMotm,
+      yellowCards: dYellow,
+      redCards: dRed,
+      sinBins: dSinBin,
+      minutes: dMins,
+    },
+  });
+
+  revalidatePath(`/teams/${payload.teamSlug}/stats`);
+  return { success: `Updated stats for ${member.displayName}.` };
 }

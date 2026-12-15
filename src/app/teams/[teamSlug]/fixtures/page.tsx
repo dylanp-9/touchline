@@ -5,6 +5,7 @@ import { getUserAccessibleTeams } from "@/lib/queries";
 import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
+import { resolveTeamStatConfig } from "@/lib/stat-config";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   FixturesListManager,
@@ -25,7 +26,14 @@ export default async function TeamFixturesPage({
       club: true,
       squad: {
         where: { isActive: true },
-        select: { id: true, userId: true, memberType: true },
+        select: {
+          id: true,
+          userId: true,
+          memberType: true,
+          displayName: true,
+          shirtNumber: true,
+        },
+        orderBy: { displayName: "asc" },
       },
       seasons: {
         where: { isActive: true },
@@ -36,6 +44,20 @@ export default async function TeamFixturesPage({
                 include: {
                   availabilities: true,
                   selections: true,
+                  appearances: {
+                    select: {
+                      squadMemberId: true,
+                      appearanceType: true,
+                      minutesPlayed: true,
+                      goals: true,
+                      assists: true,
+                      cleanSheet: true,
+                      yellowCards: true,
+                      redCards: true,
+                      sinBins: true,
+                      isMotm: true,
+                    },
+                  },
                 },
                 orderBy: { kickoffAt: "asc" },
               },
@@ -112,6 +134,7 @@ export default async function TeamFixturesPage({
           unrepliedCount,
           selectedCount: fix.selections.filter((s) => s.isSelected).length,
           myRsvp,
+          appearances: fix.appearances,
         };
       })
     )
@@ -151,6 +174,12 @@ export default async function TeamFixturesPage({
         defaultDurationMins={team.defaultDurationMins}
         competitions={competitions}
         fixtures={fixtureCards}
+        squadMembers={team.squad.map((m) => ({
+          id: m.id,
+          displayName: m.displayName,
+          shirtNumber: m.shirtNumber,
+        }))}
+        statConfig={resolveTeamStatConfig(team.statConfig)}
         canManage={access.isManager}
       />
     </AppShell>

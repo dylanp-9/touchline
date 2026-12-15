@@ -210,6 +210,7 @@ model Team {
   secondaryKitHex          String          @default("#ffffff")
   homeVenue                String?
   inviteToken              String          @unique
+  statConfig               Json?
 
   // Match Fee Configuration (all values strictly integer pence)
   matchFeeMode             MatchFeeMode    @default(FLAT_MATCH_FEE)
@@ -275,6 +276,7 @@ model SquadMember {
   selections         MatchdaySelection[]
   lineupSlots        LineupSlot[]
   appearances        AppearanceStat[]
+  statOffsets        SeasonStatOffset[]
   ledgerEntries      LedgerEntry[]
   motmVotesReceived  MotmVote[]       @relation("MotmCandidate")
 
@@ -294,6 +296,7 @@ model Season {
   team         Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   competitions Competition[]
   subTiers     SeasonSubTier[]
+  statOffsets  SeasonStatOffset[]
   ledgerEntries LedgerEntry[]
 
   @@index([teamId])
@@ -468,6 +471,28 @@ model AppearanceStat {
 
   @@unique([fixtureId, squadMemberId])
   @@index([squadMemberId, positionGroup])
+}
+
+model SeasonStatOffset {
+  id            String      @id @default(cuid())
+  seasonId      String
+  squadMemberId String
+  appearances   Int         @default(0)
+  goals         Int         @default(0)
+  assists       Int         @default(0)
+  cleanSheets   Int         @default(0)
+  motm          Int         @default(0)
+  yellowCards   Int         @default(0)
+  redCards      Int         @default(0)
+  sinBins       Int         @default(0)
+  minutes       Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+
+  season        Season      @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  squadMember   SquadMember @relation(fields: [squadMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, squadMemberId])
+  @@index([squadMemberId])
 }
 
 model MotmVote {

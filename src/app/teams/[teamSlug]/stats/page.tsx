@@ -6,12 +6,14 @@ import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
 import { getPrimaryPlayerName } from "@/lib/names";
+import { resolveTeamStatConfig } from "@/lib/stat-config";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   StatsHubClient,
   type StatsAppearanceRecord,
   type StatsFineRecord,
   type StatsFixtureRecord,
+  type StatsSeasonOffsetRecord,
 } from "@/components/StatsHubClient";
 
 export default async function TeamStatsPage({
@@ -33,6 +35,7 @@ export default async function TeamStatsPage({
       seasons: {
         orderBy: { startDate: "desc" },
         include: {
+          statOffsets: true,
           competitions: {
             include: {
               standings: {
@@ -78,6 +81,7 @@ export default async function TeamStatsPage({
 
   const fixtureRecords: StatsFixtureRecord[] = [];
   const appearanceRecords: StatsAppearanceRecord[] = [];
+  const statOffsetRecords: StatsSeasonOffsetRecord[] = [];
   let leaguePositionSummary: {
     competitionName: string;
     position: number;
@@ -87,6 +91,21 @@ export default async function TeamStatsPage({
   } | null = null;
 
   for (const s of team.seasons) {
+    for (const o of s.statOffsets) {
+      statOffsetRecords.push({
+        seasonId: o.seasonId,
+        squadMemberId: o.squadMemberId,
+        appearances: o.appearances,
+        goals: o.goals,
+        assists: o.assists,
+        cleanSheets: o.cleanSheets,
+        motm: o.motm,
+        yellowCards: o.yellowCards,
+        redCards: o.redCards,
+        sinBins: o.sinBins,
+        minutes: o.minutes,
+      });
+    }
     for (const c of s.competitions) {
       if (
         !leaguePositionSummary &&
@@ -177,6 +196,8 @@ export default async function TeamStatsPage({
         teamId={team.id}
         teamSlug={team.slug}
         canManage={access.isManager}
+        statConfig={resolveTeamStatConfig(team.statConfig)}
+        statOffsets={statOffsetRecords}
         primaryKitHex={team.primaryKitHex}
         secondaryKitHex={team.secondaryKitHex}
         kitPattern={team.kitPattern}
