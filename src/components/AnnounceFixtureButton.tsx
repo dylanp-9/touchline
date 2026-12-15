@@ -14,7 +14,7 @@ export interface AnnounceFixtureProps {
   fallbackHomeVenue?: string | null;
   kickoffIso: string;
   notes?: string | null;
-  variant?: "default" | "hero" | "compact";
+  variant?: "default" | "hero" | "compact" | "icon";
   className?: string;
 }
 
@@ -137,6 +137,8 @@ export function AnnounceFixtureButton({
   const baseStyles =
     variant === "hero"
       ? "inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/25"
+      : variant === "icon"
+      ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/15 text-emerald-300 transition hover:bg-emerald-500/25"
       : variant === "compact"
       ? "inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
       : "inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25";
@@ -145,14 +147,25 @@ export function AnnounceFixtureButton({
     <button
       type="button"
       onClick={handleAnnounce}
+      aria-label={
+        copied
+          ? "Copied for WhatsApp"
+          : `Announce ${opponent} fixture on WhatsApp`
+      }
       title="Copy ready-to-paste WhatsApp fixture announcement"
       className={`${baseStyles} ${className}`.trim()}
     >
       {copied ? (
-        <>
-          <Check className="h-3.5 w-3.5 text-emerald-400" />
-          Copied for WhatsApp!
-        </>
+        variant === "icon" ? (
+          <Check className="h-4 w-4 text-emerald-400" />
+        ) : (
+          <>
+            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            Copied for WhatsApp!
+          </>
+        )
+      ) : variant === "icon" ? (
+        <MessageCircle className="h-4 w-4 text-emerald-400" />
       ) : (
         <>
           <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />

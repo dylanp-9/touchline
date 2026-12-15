@@ -397,7 +397,7 @@ export default async function TeamOverviewPage({
                     fallbackHomeVenue={team.homeVenue}
                     kickoffIso={fix.kickoffAt.toISOString()}
                     notes={fix.notes}
-                    variant="compact"
+                    variant="icon"
                   />
                   <Link
                     href={`/teams/${team.slug}/fixtures/${fix.id}`}

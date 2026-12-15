@@ -5,7 +5,6 @@ import { getUserAccessibleTeams } from "@/lib/queries";
 import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
-import { InviteShareCard } from "@/components/InviteShareCard";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   SquadRosterManager,
@@ -131,7 +130,7 @@ export default async function TeamSquadPage({
       activeTeamSlug={team.slug}
       activeTab="squad"
     >
-      <div className="mb-6 flex items-center gap-4">
+      <div className="mb-4 flex items-center gap-3">
         <TeamCrestBadge
           teamName={team.name}
           badgeDataUrl={team.badgeDataUrl}
@@ -147,25 +146,17 @@ export default async function TeamSquadPage({
             <span className="text-emerald-400">{fmt.label}</span>
           </div>
           <h1 className="mt-0.5 text-2xl font-extrabold text-white sm:text-3xl">
-            {team.name} — Squad, Roles & Ringers
+            Squad
           </h1>
         </div>
-      </div>
-
-      <div className="mb-6">
-        <InviteShareCard
-          teamId={team.id}
-          teamSlug={team.slug}
-          teamName={team.name}
-          inviteToken={team.inviteToken}
-          unclaimedCount={unclaimedCount}
-          canManage={access.isManager}
-        />
       </div>
 
       <SquadRosterManager
         teamId={team.id}
         teamSlug={team.slug}
+        teamName={team.name}
+        inviteToken={team.inviteToken}
+        unclaimedCount={unclaimedCount}
         primaryKitHex={team.primaryKitHex}
         secondaryKitHex={team.secondaryKitHex}
         kitPattern={team.kitPattern}

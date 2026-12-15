@@ -198,7 +198,7 @@ export default async function TeamLeaguePage({
             {teamCheck.club.name} • {fmt.label}
           </div>
           <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-            League Table, Rival Results & Automated Sync
+            League
           </h1>
         </div>
       </div>

@@ -238,10 +238,10 @@ export default async function TeamFinancesPage({
         />
         <div>
           <div className="text-xs font-bold uppercase tracking-wider text-team-text">
-            {team.club.name} • {fmt.label} • Exact Penny Ledger
+            {team.club.name} • {fmt.label}
           </div>
           <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-            Unified Team Pot, Match Fees, Subs & Fines
+            Finances
           </h1>
         </div>
       </div>

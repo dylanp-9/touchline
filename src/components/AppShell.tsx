@@ -78,8 +78,8 @@ export function AppShell({
     >
       {/* Slim top bar */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Link
               href="/dashboard"
               className="flex shrink-0 items-center gap-2 font-display text-xl font-bold uppercase tracking-wide text-white"
@@ -90,11 +90,11 @@ export function AppShell({
                 alt="Touchline"
                 className="h-7 w-7 rounded-lg object-cover ring-1 ring-white/15"
               />
-              <span>Touchline</span>
+              <span className="hidden sm:inline">Touchline</span>
             </Link>
 
             {teams.length > 0 && (
-              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar border-l border-white/[0.08] pl-3">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar border-l border-white/[0.08] pl-2 sm:pl-3">
                 {teams.map((team) => {
                   const isActive = team.slug === activeTeamSlug;
                   const fmt = MATCH_FORMATS[team.format];
@@ -103,9 +103,9 @@ export function AppShell({
                       key={team.id}
                       href={`/teams/${team.slug}`}
                       title={`${team.name} (${fmt.shortBadge})`}
-                      className={`press inline-flex shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-xs font-semibold transition ${
+                      className={`press inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-2 text-xs font-semibold transition ${
                         isActive
-                          ? "bg-team-accent/15 text-white"
+                          ? "bg-team-accent/15 text-white ring-1 ring-team-accent/35"
                           : "text-slate-400 hover:text-white"
                       }`}
                     >
@@ -118,11 +118,20 @@ export function AppShell({
                         size="xs"
                       />
                       <span
-                        className={`max-w-[120px] truncate ${
-                          isActive ? "" : "hidden sm:inline"
+                        className={`whitespace-nowrap ${
+                          isActive ? "inline" : "hidden sm:inline"
                         }`}
                       >
                         {team.name}
+                      </span>
+                      <span
+                        className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase leading-none ${
+                          isActive
+                            ? "bg-team-accent/25 text-team-text"
+                            : "bg-white/[0.08] text-slate-300"
+                        }`}
+                      >
+                        {fmt.shortBadge}
                       </span>
                     </Link>
                   );
@@ -131,11 +140,40 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+            {activeTeam && (
+              <>
+                <Link
+                  href={`${base}/league`}
+                  title="League"
+                  aria-label="League"
+                  className={`press inline-flex h-9 w-9 items-center justify-center rounded-full transition md:hidden ${
+                    activeTab === "league"
+                      ? "bg-team-accent text-team-ink"
+                      : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  <Trophy className="h-4 w-4" />
+                </Link>
+                <Link
+                  href={`${base}/settings`}
+                  title="Team settings"
+                  aria-label="Team settings"
+                  className={`press inline-flex h-9 w-9 items-center justify-center rounded-full transition md:hidden ${
+                    activeTab === "settings"
+                      ? "bg-team-accent text-team-ink"
+                      : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  <Settings className="h-4 w-4" />
+                </Link>
+              </>
+            )}
             <Link
               href="/teams/new"
               title="New team"
-              className="press inline-flex h-8 items-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
+              aria-label="New team"
+              className="press inline-flex h-8 w-8 items-center justify-center gap-1 rounded-full bg-white/[0.06] text-xs font-semibold text-slate-200 hover:bg-white/10 sm:w-auto sm:px-2.5"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">New team</span>
@@ -143,6 +181,7 @@ export function AppShell({
             <Link
               href="/account"
               title="Account, nickname & password"
+              aria-label="Account"
               className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
             >
               <UserCog className="h-4 w-4" />
@@ -151,6 +190,7 @@ export function AppShell({
               <button
                 type="submit"
                 title={`Sign out ${user.name}`}
+                aria-label="Sign out"
                 className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
               >
                 <LogOut className="h-4 w-4" />
@@ -184,30 +224,6 @@ export function AppShell({
               })}
             </div>
           </nav>
-        )}
-
-        {/* Mobile secondary links (league / settings) */}
-        {activeTeam && (
-          <div className="flex items-center justify-end gap-1 border-t border-white/[0.04] px-4 py-1.5 md:hidden">
-            {secondaryTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isCurr = activeTab === tab.key;
-              return (
-                <Link
-                  key={tab.key}
-                  href={tab.href}
-                  className={`press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    isCurr
-                      ? "bg-team-accent text-team-ink"
-                      : "text-slate-400"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </div>
         )}
       </header>
 

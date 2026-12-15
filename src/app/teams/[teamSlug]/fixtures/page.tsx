@@ -163,7 +163,7 @@ export default async function TeamFixturesPage({
             {team.club.name} • {fmt.label}
           </div>
           <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-            Fixtures, Availability & Pitch Lineups
+            Fixtures
           </h1>
         </div>
       </div>

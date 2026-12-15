@@ -747,7 +747,7 @@ export function StatsHubClient({
       </div>
 
       {/* Top Performers Podium */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
           <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
             ⚽ Golden Boot

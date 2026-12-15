@@ -20,6 +20,7 @@ import {
   Trophy,
   Trash2,
   Camera,
+  X,
 } from "lucide-react";
 import { ScreenshotImportModal } from "@/components/ScreenshotImportModal";
 import {
@@ -152,6 +153,7 @@ export function LeagueHubClient({
   const [isTestingApi, setIsTestingApi] = useState(false);
   const [confirmDeleteResultId, setConfirmDeleteResultId] = useState<string | null>(null);
   const [showScreenshotModal, setShowScreenshotModal] = useState(false);
+  const [showSyncStudio, setShowSyncStudio] = useState(false);
   const [showFullTableMobile, setShowFullTableMobile] = useState(false);
 
   const bookmarkletAnchorRef = useRef<HTMLAnchorElement | null>(null);
@@ -559,7 +561,7 @@ export function LeagueHubClient({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeComp.source.autoSyncEnabled && (
             <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
               Auto-Sync: Every {activeComp.source.syncIntervalHours}h
@@ -569,6 +571,16 @@ export function LeagueHubClient({
             {activeComp.standings.length} teams •{" "}
             {activeComp.divisionResults.length} results
           </span>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setShowSyncStudio(true)}
+              className="press inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-1.5 text-xs font-bold text-team-ink shadow transition hover:opacity-90"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sync & Import
+            </button>
+          )}
         </div>
       </div>
 
@@ -836,20 +848,35 @@ export function LeagueHubClient({
         </div>
       )}
 
-      {/* 4-MODE AUTOMATED SYNC STUDIO (Managers Only) */}
-      {canManage && (
-        <div className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/85 p-5 sm:p-6">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div>
-              <h2 className="text-lg font-extrabold text-white">
-                Automated League & Fixture Sync Studio
-              </h2>
-              <p className="text-xs text-slate-400">
-                Connect automated iCal/HTML feeds, push live tables in 1 click
-                from your browser, or connect official venue partners via REST
-                webhook.
-              </p>
-            </div>
+      {/* 4-MODE AUTOMATED SYNC STUDIO MODAL (Managers Only) */}
+      {canManage && showSyncStudio && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4"
+          onClick={() => setShowSyncStudio(false)}
+        >
+          <div
+            className="relative max-h-[90vh] w-full max-w-4xl space-y-5 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setShowSyncStudio(false)}
+              aria-label="Close sync studio"
+              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-300 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="flex flex-col justify-between gap-3 pr-8 lg:flex-row lg:items-center">
+              <div>
+                <h2 className="text-lg font-extrabold text-white">
+                  Automated League & Fixture Sync Studio
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Connect automated iCal/HTML feeds, push live tables in 1 click
+                  from your browser, or connect official venue partners via REST
+                  webhook.
+                </p>
+              </div>
 
             <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1">
               {(
@@ -1433,6 +1460,7 @@ export function LeagueHubClient({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 

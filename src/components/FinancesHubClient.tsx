@@ -168,6 +168,7 @@ export function FinancesHubClient({
     : "balances";
   const [activeTab, setActiveTab] = useState<FinanceSubTab>(resolvedInitialTab);
   const [copiedDebtChase, setCopiedDebtChase] = useState(false);
+  const [showSelfPayForm, setShowSelfPayForm] = useState(false);
 
   const [playerClaimState, playerClaimAction, isClaiming] = useActionState(
     submitPlayerPaymentClaimAction,
@@ -211,6 +212,7 @@ export function FinancesHubClient({
 
   const mySquadRow = squad.find((m) => m.id === myMemberId) ?? null;
   const myBal = formatPlayerBalance(mySquadRow?.balancePence ?? 0);
+  const isMyAccountSettled = (mySquadRow?.balancePence ?? 0) === 0;
 
   const defaultNoShowTariff =
     fineTariffs.find((t) => t.isNoShowDefault) ?? null;
@@ -260,69 +262,68 @@ export function FinancesHubClient({
     <div className="space-y-6">
       {/* Top KPI Cards: Full Unified Team Pot for Managers/Treasurers; ONLY Amount Owed + Fine Pot for Non-Managers */}
       {isTreasurer ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-br from-team-primary/20 via-slate-900 to-slate-900 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
-              <span>Unified Team Pot (Cash)</span>
-              <Wallet className="h-4 w-4 text-team-text" />
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+          <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-br from-team-primary/20 via-slate-900 to-slate-900 p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300 sm:text-xs">
+              <span className="truncate">Unified Team Pot</span>
+              <Wallet className="h-3.5 w-3.5 shrink-0 text-team-text sm:h-4 sm:w-4" />
             </div>
-            <div className="mt-2 text-3xl font-black text-white">
+            <div className="num mt-1.5 text-xl font-black text-white sm:mt-2 sm:text-3xl">
               {formatPence(potSummary.teamCashInHandPence)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
+            <div className="mt-1 hidden text-[11px] text-slate-400 sm:block">
               Confirmed inflows minus{" "}
               {formatPence(categorySummaryPence.expensesSpent)} expenses
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
-              <span>Total Owed by Squad</span>
-              <AlertTriangle className="h-4 w-4 text-rose-400" />
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+              <span className="truncate">Total Owed</span>
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400 sm:h-4 sm:w-4" />
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-rose-400">
+            <div className="num mt-1.5 text-xl font-extrabold text-rose-400 sm:mt-2 sm:text-2xl">
               {formatPence(potSummary.totalOwedBySquadPence)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {squad.filter((m) => m.balancePence < 0).length} player(s)
-              currently in debt
+            <div className="mt-1 text-[10px] text-slate-500 sm:text-[11px]">
+              {squad.filter((m) => m.balancePence < 0).length} player(s) owing
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
-              <span>Prepaid Wallet Credits</span>
-              <Sparkles className="h-4 w-4 text-emerald-400" />
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+              <span className="truncate">Wallet Credits</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400 sm:h-4 sm:w-4" />
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-emerald-400">
+            <div className="num mt-1.5 text-xl font-extrabold text-emerald-400 sm:mt-2 sm:text-2xl">
               {formatPence(potSummary.totalPrepaidCreditPence)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500">
+            <div className="mt-1 hidden text-[11px] text-slate-500 sm:block">
               Auto-deducts weekly match fees & fines
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
-              <span>Billed Breakdown</span>
-              <Coins className="h-4 w-4 text-amber-400" />
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+              <span className="truncate">Billed Breakdown</span>
+              <Coins className="h-3.5 w-3.5 shrink-0 text-amber-400 sm:h-4 sm:w-4" />
             </div>
-            <div className="mt-2 space-y-0.5 text-xs text-slate-300">
-              <div className="flex justify-between">
-                <span>Match Fees:</span>
-                <strong className="text-white">
+            <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-300 sm:mt-2 sm:text-xs">
+              <div className="flex justify-between gap-1">
+                <span>Fees:</span>
+                <strong className="num text-white">
                   {formatPence(categorySummaryPence.matchFeesBilled)}
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span>Season Subs:</span>
-                <strong className="text-white">
+              <div className="flex justify-between gap-1">
+                <span>Subs:</span>
+                <strong className="num text-white">
                   {formatPence(categorySummaryPence.seasonSubsBilled)}
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span>Fines Pot:</span>
-                <strong className="text-purple-300">
+              <div className="flex justify-between gap-1">
+                <span>Fines:</span>
+                <strong className="num text-purple-300">
                   {formatPence(categorySummaryPence.finesBilled)}
                 </strong>
               </div>
@@ -393,14 +394,14 @@ export function FinancesHubClient({
                   }`,
                   CreditCard,
                 ],
-                ["match-fees", "Match Fees (4 Modes)", Coins],
-                ["fines", "Dump Fines & Tariff", Gavel],
+                ["match-fees", "Match Fees", Coins],
+                ["fines", "Fines & Tariff", Gavel],
                 ["season-subs", "Season Sub Tiers", Sparkles],
                 ["expenses-settings", "Expenses, Ledger & Settings", Receipt],
               ] as const)
             : ([
                 ["balances", "My Balance & Fine Pot", CreditCard],
-                ["fines", "Dump Fines & Tariff", Gavel],
+                ["fines", "Fines & Tariff", Gavel],
               ] as const)
           ).map(([key, lbl, Icon]) => {
             const active = activeTab === key;
@@ -492,7 +493,7 @@ export function FinancesHubClient({
             {/* Player Self-Service Pay Balance / Wallet Top-Up Card */}
             {mySquadRow && (
               <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-team-text">
                       Your Personal Account
@@ -505,114 +506,134 @@ export function FinancesHubClient({
                     </h2>
                   </div>
 
-                  {bankDetails.paymentLinkUrl && (
-                    <a
-                      href={bankDetails.paymentLinkUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-2 text-xs font-bold text-team-ink shadow hover:opacity-90"
-                    >
-                      Open Payment Link
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isMyAccountSettled && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSelfPayForm((prev) => !prev)}
+                        className="press inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
+                      >
+                        <CreditCard className="h-3.5 w-3.5 text-team-text" />
+                        {showSelfPayForm ? "Hide Form" : "Log My Payment"}
+                      </button>
+                    )}
+
+                    {bankDetails.paymentLinkUrl && (
+                      <a
+                        href={bankDetails.paymentLinkUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-2 text-xs font-bold text-team-ink shadow hover:opacity-90"
+                      >
+                        Open Payment Link
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
                 </div>
 
-                {(bankDetails.bankSortCode || bankDetails.bankAccountNumber) && (
-                  <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-300">
-                    <div>
-                      <strong>Account:</strong>{" "}
-                      {bankDetails.bankAccountName ?? teamName}
-                    </div>
-                    <div className="mt-0.5 font-mono text-slate-200">
-                      Sort: {bankDetails.bankSortCode ?? "—"} • Acc:{" "}
-                      {bankDetails.bankAccountNumber ?? "—"}
-                    </div>
-                  </div>
+                {(!isMyAccountSettled || showSelfPayForm) && (
+                  <>
+                    {(bankDetails.bankSortCode || bankDetails.bankAccountNumber) && (
+                      <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-300">
+                        <div>
+                          <strong>Account:</strong>{" "}
+                          {bankDetails.bankAccountName ?? teamName}
+                        </div>
+                        <div className="mt-0.5 font-mono text-slate-200">
+                          Sort: {bankDetails.bankSortCode ?? "—"} • Acc:{" "}
+                          {bankDetails.bankAccountNumber ?? "—"}
+                        </div>
+                      </div>
+                    )}
+
+                    {playerClaimState?.error && (
+                      <p className="mt-3 text-xs text-rose-400">
+                        {playerClaimState.error}
+                      </p>
+                    )}
+                    {playerClaimState?.success && (
+                      <p className="mt-3 text-xs text-emerald-400">
+                        {playerClaimState.success}
+                      </p>
+                    )}
+
+                    <form action={playerClaimAction} className="mt-4 space-y-3">
+                      <input type="hidden" name="teamId" value={teamId} />
+                      <input type="hidden" name="teamSlug" value={teamSlug} />
+
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="block text-[11px] text-slate-400">
+                            Amount Sent (£)
+                          </label>
+                          <input
+                            type="text"
+                            name="amountPounds"
+                            required
+                            placeholder="0.00"
+                            defaultValue={
+                              mySquadRow.balancePence < 0
+                                ? penceToInputPounds(
+                                    Math.abs(mySquadRow.balancePence)
+                                  )
+                                : ""
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white placeholder:text-slate-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-slate-400">
+                            Method
+                          </label>
+                          <select
+                            name="paymentProvider"
+                            defaultValue="MANUAL_BANK"
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          >
+                            <option value="MANUAL_BANK">Bank Transfer</option>
+                            <option value="PAYMENT_LINK">
+                              Monzo / PayPal Link
+                            </option>
+                            <option value="CASH">Cash on Matchday</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-slate-400">
+                            Bank Reference
+                          </label>
+                          <input
+                            type="text"
+                            name="paymentReference"
+                            placeholder="e.g. SUBS MARCUS"
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                          <input
+                            type="checkbox"
+                            name="isWalletTopup"
+                            className="rounded border-slate-600 bg-slate-900"
+                          />
+                          Prepaid Wallet Top-Up (credit future match fees)
+                        </label>
+
+                        <button
+                          type="submit"
+                          disabled={isClaiming}
+                          className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+                        >
+                          {isClaiming ? "Submitting..." : "Mark 'I've Paid'"}
+                        </button>
+                      </div>
+                    </form>
+                  </>
                 )}
-
-                {playerClaimState?.error && (
-                  <p className="mt-3 text-xs text-rose-400">
-                    {playerClaimState.error}
-                  </p>
-                )}
-                {playerClaimState?.success && (
-                  <p className="mt-3 text-xs text-emerald-400">
-                    {playerClaimState.success}
-                  </p>
-                )}
-
-                <form action={playerClaimAction} className="mt-4 space-y-3">
-                  <input type="hidden" name="teamId" value={teamId} />
-                  <input type="hidden" name="teamSlug" value={teamSlug} />
-
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="block text-[11px] text-slate-400">
-                        Amount Sent (£)
-                      </label>
-                      <input
-                        type="text"
-                        name="amountPounds"
-                        required
-                        defaultValue={
-                          mySquadRow.balancePence < 0
-                            ? penceToInputPounds(
-                                Math.abs(mySquadRow.balancePence)
-                              )
-                            : "20.00"
-                        }
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-slate-400">
-                        Method
-                      </label>
-                      <select
-                        name="paymentProvider"
-                        defaultValue="MANUAL_BANK"
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                      >
-                        <option value="MANUAL_BANK">Bank Transfer</option>
-                        <option value="PAYMENT_LINK">Monzo / PayPal Link</option>
-                        <option value="CASH">Cash on Matchday</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-slate-400">
-                        Bank Reference
-                      </label>
-                      <input
-                        type="text"
-                        name="paymentReference"
-                        placeholder="e.g. SUBS MARCUS"
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-300">
-                      <input
-                        type="checkbox"
-                        name="isWalletTopup"
-                        className="rounded border-slate-600 bg-slate-900"
-                      />
-                      Prepaid Wallet Top-Up (credit future match fees)
-                    </label>
-
-                    <button
-                      type="submit"
-                      disabled={isClaiming}
-                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
-                    >
-                      {isClaiming ? "Submitting..." : "Mark 'I've Paid'"}
-                    </button>
-                  </div>
-                </form>
               </div>
             )}
 
