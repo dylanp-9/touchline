@@ -248,15 +248,99 @@ function toInt(val: string | undefined, fallback = 0): number {
   return Number.isNaN(n) ? fallback : n;
 }
 
+const STANDING_EXCLUDED_PREFIXES = new Set(["FC", "AC", "AF", "SC", "AS", "ST"]);
+
+/**
+ * Strips leading 2-letter avatar initials prepended by Goals Soccer Centres / Spawtz
+ * (e.g. "SS Sporting Sydenham" -> "Sporting Sydenham", "JA JDG Athletic FC" -> "JDG Athletic FC",
+ * "VF Valley FC" -> "Valley FC") while preserving legitimate prefixes like "FC" or "AC".
+ */
+export function stripAvatarInitials(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  const m = trimmed.match(/^([A-Z]{2})\s+(.+)$/);
+  if (!m) return trimmed;
+  const [, prefix, rest] = m;
+  if (STANDING_EXCLUDED_PREFIXES.has(prefix)) return trimmed;
+
+  const words = rest.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const p0 = prefix[0];
+    const p1 = prefix[1];
+    const w0 = words[0][0]?.toUpperCase();
+    const w1 = words[1][0]?.toUpperCase();
+    const w2 = words[2]?.[0]?.toUpperCase();
+    if (
+      p0 === w0 &&
+      (p1 === w1 || p1 === w2 || words[0].toUpperCase().startsWith(prefix))
+    ) {
+      return rest.trim();
+    }
+  }
+  return trimmed;
+}
+
+interface StandingsHeaderMap {
+  posIdx: number;
+  teamIdx: number;
+  playedIdx: number;
+  wonIdx: number;
+  drawnIdx: number;
+  lostIdx: number;
+  gfIdx: number;
+  gaIdx: number;
+  gdIdx: number;
+  ptsIdx: number;
+  formIdx: number;
+}
+
+function detectStandingsHeaderMap(cells: string[]): StandingsHeaderMap | null {
+  const norm = cells.map((c) => normalizeName(c));
+  const posIdx = norm.findIndex((c) => c === "pos" || c === "position" || c === "rank" || c === "#");
+  const teamIdx = norm.findIndex((c) => c === "team" || c === "club" || c === "name" || c === "team name");
+  const playedIdx = norm.findIndex((c) => c === "p" || c === "pl" || c === "pld" || c === "played" || c === "mp" || c === "gp");
+  const wonIdx = norm.findIndex((c) => c === "w" || c === "won" || c === "win" || c === "wins");
+  const drawnIdx = norm.findIndex((c) => c === "d" || c === "dr" || c === "drawn" || c === "draw" || c === "draws");
+  const lostIdx = norm.findIndex((c) => c === "l" || c === "lost" || c === "loss" || c === "losses");
+  const gfIdx = norm.findIndex((c) => c === "gf" || c === "f" || c === "for" || c === "goals for");
+  const gaIdx = norm.findIndex((c) => c === "ga" || c === "a" || c === "ag" || c === "against" || c === "goals against");
+  const gdIdx = norm.findIndex((c) => c === "gd" || c === "diff" || c === "goal diff" || c === "goal difference");
+  const ptsIdx = norm.findIndex((c) => c === "pts" || c === "pt" || c === "points");
+  const formIdx = norm.findIndex((c) => c === "form" || c === "last 5" || c === "recent");
+
+  if (teamIdx !== -1 && (ptsIdx !== -1 || playedIdx !== -1)) {
+    return {
+      posIdx,
+      teamIdx,
+      playedIdx,
+      wonIdx,
+      drawnIdx,
+      lostIdx,
+      gfIdx,
+      gaIdx,
+      gdIdx,
+      ptsIdx,
+      formIdx,
+    };
+  }
+  return null;
+}
+
 export function parseStandingsText(
   raw: string,
   ourTeamAliases: string[]
 ): ParsedStandingRow[] {
   const grid = extractLinesFromHtmlOrText(raw);
   const parsed: ParsedStandingRow[] = [];
+  let headerMap: StandingsHeaderMap | null = null;
 
   for (const cells of grid) {
     if (cells.length < 4) continue;
+
+    const detectedHeader = detectStandingsHeaderMap(cells);
+    if (detectedHeader) {
+      headerMap = detectedHeader;
+      continue;
+    }
 
     const joined = cells.join(" ").toLowerCase();
     if (
@@ -274,16 +358,67 @@ export function parseStandingsText(
     if (/^\d+\.?$/.test(cells[0]) && cells[1] && /[a-zA-Z]/.test(cells[1])) {
       pos = toInt(cells[0], parsed.length + 1);
       teamIdx = 1;
+      // Handle Goals/Spawtz tables with a separate 2-letter avatar initials cell
+      if (
+        /^[A-Z]{2}$/.test(cells[1].trim()) &&
+        !STANDING_EXCLUDED_PREFIXES.has(cells[1].trim()) &&
+        cells[2] &&
+        /[a-zA-Z]/.test(cells[2]) &&
+        !/^[WDLwdl\s-]{3,10}$/.test(cells[2])
+      ) {
+        teamIdx = 2;
+      }
     } else if (/[a-zA-Z]/.test(cells[0])) {
       teamIdx = 0;
     } else {
       continue;
     }
 
-    const teamName = cells[teamIdx];
+    const rawTeamName = cells[teamIdx];
+    const teamName = stripAvatarInitials(rawTeamName ?? "");
     if (!teamName || teamName.length < 2) continue;
     // Skip lines that look like a date or fixture "v" row
     if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(teamName)) continue;
+
+    // Exact header-aligned parsing when column count matches header
+    if (headerMap && cells.length >= Math.max(headerMap.playedIdx, headerMap.ptsIdx) + 1) {
+      const hPos = headerMap.posIdx !== -1 ? toInt(cells[headerMap.posIdx], parsed.length + 1) : pos;
+      const hPlayed = headerMap.playedIdx !== -1 ? toInt(cells[headerMap.playedIdx]) : 0;
+      const hWon = headerMap.wonIdx !== -1 ? toInt(cells[headerMap.wonIdx]) : 0;
+      const hDrawn = headerMap.drawnIdx !== -1 ? toInt(cells[headerMap.drawnIdx]) : 0;
+      const hLost = headerMap.lostIdx !== -1 ? toInt(cells[headerMap.lostIdx]) : 0;
+      const hGf = headerMap.gfIdx !== -1 ? toInt(cells[headerMap.gfIdx]) : 0;
+      const hGa = headerMap.gaIdx !== -1 ? toInt(cells[headerMap.gaIdx]) : 0;
+      const hGd = headerMap.gdIdx !== -1 ? toInt(cells[headerMap.gdIdx], hGf - hGa) : hGf - hGa;
+      const hPts = headerMap.ptsIdx !== -1 ? toInt(cells[headerMap.ptsIdx]) : hWon * 3 + hDrawn;
+      const hFormRaw = headerMap.formIdx !== -1 ? cells[headerMap.formIdx] : undefined;
+      const hForm =
+        hFormRaw && /^[WDLwdl\s-]{1,10}$/.test(hFormRaw)
+          ? hFormRaw.replace(/[\s-]/g, "").toUpperCase().slice(0, 5)
+          : null;
+
+      if (hPlayed === 0 || hWon + hDrawn + hLost <= hPlayed + 2) {
+        const hTeamRaw = headerMap.teamIdx !== -1 ? cells[headerMap.teamIdx] : rawTeamName;
+        const hTeamName = stripAvatarInitials(hTeamRaw ?? teamName);
+        if (hTeamName && hTeamName.length >= 2) {
+          parsed.push({
+            position: hPos,
+            teamName: hTeamName,
+            isOurTeam: matchesOurTeam(hTeamName, ourTeamAliases),
+            played: hPlayed,
+            won: hWon,
+            drawn: hDrawn,
+            lost: hLost,
+            goalsFor: hGf,
+            goalsAgainst: hGa,
+            goalDiff: hGd,
+            points: hPts,
+            form: hForm,
+          });
+          continue;
+        }
+      }
+    }
 
     const rest = cells.slice(teamIdx + 1);
     const nums: number[] = [];
@@ -299,10 +434,24 @@ export function parseStandingsText(
 
     if (nums.length < 4) continue;
 
-    const played = nums[0] ?? 0;
-    const won = nums[1] ?? 0;
-    const drawn = nums[2] ?? 0;
-    const lost = nums[3] ?? 0;
+    // Detect off-by-one column shift (e.g. rank change or extra leading number before P)
+    let offset = 0;
+    if (
+      nums.length >= 5 &&
+      nums[0] !== nums[1] + nums[2] + nums[3] &&
+      nums[1] >= 0 &&
+      nums[1] === nums[2] + nums[3] + nums[4]
+    ) {
+      offset = 1;
+    }
+
+    const statNums = offset > 0 ? nums.slice(offset) : nums;
+    if (statNums.length < 4) continue;
+
+    const played = statNums[0] ?? 0;
+    const won = statNums[1] ?? 0;
+    const drawn = statNums[2] ?? 0;
+    const lost = statNums[3] ?? 0;
 
     // Basic sanity check for standings rows: W + D + L should roughly equal P (or <= P)
     if (played > 0 && won + drawn + lost > played + 2) continue;
@@ -312,21 +461,26 @@ export function parseStandingsText(
     let goalDiff = 0;
     let points = 0;
 
-    if (nums.length >= 8) {
-      goalsFor = nums[4];
-      goalsAgainst = nums[5];
-      goalDiff = nums[6];
-      points = nums[7];
-    } else if (nums.length === 7) {
-      goalsFor = nums[4];
-      goalsAgainst = nums[5];
+    if (statNums.length >= 8) {
+      goalsFor = statNums[4];
+      goalsAgainst = statNums[5];
+      goalDiff = statNums[6];
+      points = statNums[7];
+      // Verify GF - GA matches GD; if not, check whether a bonus/adj column sits before Pts
+      if (goalsFor - goalsAgainst !== goalDiff && statNums.length === 9 && goalsFor - goalsAgainst === statNums[7]) {
+        goalDiff = statNums[7];
+        points = statNums[8];
+      }
+    } else if (statNums.length === 7) {
+      goalsFor = statNums[4];
+      goalsAgainst = statNums[5];
       goalDiff = goalsFor - goalsAgainst;
-      points = nums[6];
-    } else if (nums.length === 6) {
-      goalDiff = nums[4];
-      points = nums[5];
+      points = statNums[6];
+    } else if (statNums.length === 6) {
+      goalDiff = statNums[4];
+      points = statNums[5];
     } else {
-      points = nums[nums.length - 1];
+      points = statNums[statNums.length - 1];
     }
 
     parsed.push({

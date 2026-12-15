@@ -152,6 +152,7 @@ export function LeagueHubClient({
   const [isTestingApi, setIsTestingApi] = useState(false);
   const [confirmDeleteResultId, setConfirmDeleteResultId] = useState<string | null>(null);
   const [showScreenshotModal, setShowScreenshotModal] = useState(false);
+  const [showFullTableMobile, setShowFullTableMobile] = useState(false);
 
   const bookmarkletAnchorRef = useRef<HTMLAnchorElement | null>(null);
 
@@ -573,14 +574,25 @@ export function LeagueHubClient({
 
       {/* Live League Standings Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/85">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <h2 className="text-base font-extrabold text-white">
-            {activeComp.name} — Live Division Standings
-          </h2>
-          <p className="text-xs text-slate-400">
-            Powered by automated URL/iCal sync, 1-click Browser Bookmarklet,
-            Partner Webhook API, or Smart Paste
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-4 sm:px-5">
+          <div>
+            <h2 className="text-base font-extrabold text-white">
+              {activeComp.name} — Live Division Standings
+            </h2>
+            <p className="text-xs text-slate-400">
+              Powered by automated URL/iCal sync, 1-click Browser Bookmarklet,
+              Partner Webhook API, or Smart Paste
+            </p>
+          </div>
+          {activeComp.standings.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowFullTableMobile((prev) => !prev)}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:bg-slate-700 sm:hidden"
+            >
+              {showFullTableMobile ? "Compact View" : "Full Table"}
+            </button>
+          )}
         </div>
 
         {activeComp.standings.length === 0 ? (
@@ -596,20 +608,60 @@ export function LeagueHubClient({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table
+              className={`w-full text-left text-xs ${
+                showFullTableMobile ? "min-w-[640px]" : "sm:min-w-[640px]"
+              }`}
+            >
               <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
-                  <th className="w-12 px-4 py-3">Pos</th>
-                  <th className="px-3 py-3">Team</th>
-                  <th className="px-3 py-3 text-center">P</th>
-                  <th className="px-3 py-3 text-center">W</th>
-                  <th className="px-3 py-3 text-center">D</th>
-                  <th className="px-3 py-3 text-center">L</th>
-                  <th className="px-3 py-3 text-center">GF</th>
-                  <th className="px-3 py-3 text-center">GA</th>
-                  <th className="px-3 py-3 text-center">GD</th>
-                  <th className="px-3 py-3 text-center">Pts</th>
-                  <th className="px-4 py-3 text-right">Form</th>
+                  <th className="w-10 px-3 py-3 sm:w-12 sm:px-4">Pos</th>
+                  <th className="px-2 py-3 sm:px-3">Team</th>
+                  <th className="px-2 py-3 text-center sm:px-3">P</th>
+                  <th
+                    className={`px-2 py-3 text-center sm:px-3 ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    W
+                  </th>
+                  <th
+                    className={`px-2 py-3 text-center sm:px-3 ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    D
+                  </th>
+                  <th
+                    className={`px-2 py-3 text-center sm:px-3 ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    L
+                  </th>
+                  <th
+                    className={`px-2 py-3 text-center sm:px-3 ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    GF
+                  </th>
+                  <th
+                    className={`px-2 py-3 text-center sm:px-3 ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    GA
+                  </th>
+                  <th className="px-2 py-3 text-center sm:px-3">GD</th>
+                  <th className="px-3 py-3 text-center sm:px-3">Pts</th>
+                  <th
+                    className={`px-4 py-3 text-right ${
+                      showFullTableMobile ? "" : "hidden sm:table-cell"
+                    }`}
+                  >
+                    Form
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/75">
@@ -622,38 +674,68 @@ export function LeagueHubClient({
                         : "text-slate-200 hover:bg-slate-800/35"
                     }
                   >
-                    <td className="px-4 py-2.5 font-black">{row.position}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span>{row.teamName}</span>
+                    <td className="px-3 py-2.5 font-black sm:px-4">
+                      {row.position}
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <div className="flex items-center gap-1.5 sm:gap-2">
+                        <span className="min-w-0 truncate">{row.teamName}</span>
                         {row.isOurTeam && (
-                          <span className="rounded bg-team-accent px-1.5 py-0.5 text-[10px] font-black text-team-ink">
+                          <span className="shrink-0 rounded bg-team-accent px-1.5 py-0.5 text-[10px] font-black text-team-ink">
                             US
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-center">{row.played}</td>
-                    <td className="px-3 py-2.5 text-center text-emerald-400">
+                    <td className="px-2 py-2.5 text-center sm:px-3">
+                      {row.played}
+                    </td>
+                    <td
+                      className={`px-2 py-2.5 text-center text-emerald-400 sm:px-3 ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
                       {row.won}
                     </td>
-                    <td className="px-3 py-2.5 text-center text-amber-300">
+                    <td
+                      className={`px-2 py-2.5 text-center text-amber-300 sm:px-3 ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
                       {row.drawn}
                     </td>
-                    <td className="px-3 py-2.5 text-center text-rose-400">
+                    <td
+                      className={`px-2 py-2.5 text-center text-rose-400 sm:px-3 ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
                       {row.lost}
                     </td>
-                    <td className="px-3 py-2.5 text-center">{row.goalsFor}</td>
-                    <td className="px-3 py-2.5 text-center">
+                    <td
+                      className={`px-2 py-2.5 text-center sm:px-3 ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
+                      {row.goalsFor}
+                    </td>
+                    <td
+                      className={`px-2 py-2.5 text-center sm:px-3 ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
                       {row.goalsAgainst}
                     </td>
-                    <td className="px-3 py-2.5 text-center font-semibold">
+                    <td className="px-2 py-2.5 text-center font-semibold sm:px-3">
                       {row.goalDiff > 0 ? `+${row.goalDiff}` : row.goalDiff}
                     </td>
-                    <td className="px-3 py-2.5 text-center text-sm font-black text-white">
+                    <td className="px-3 py-2.5 text-center text-sm font-black text-white sm:px-3">
                       {row.points}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td
+                      className={`px-4 py-2.5 text-right ${
+                        showFullTableMobile ? "" : "hidden sm:table-cell"
+                      }`}
+                    >
                       {row.form ? (
                         <div className="inline-flex items-center gap-1">
                           {row.form.split("").map((ch, idx) => (
@@ -879,7 +961,7 @@ export function LeagueHubClient({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300">
-                    iCal (`.ics` / `webcal://`) Fixture Auto-Sync URL
+                    iCal (.ics / webcal://) Fixture Auto-Sync URL
                   </label>
                   <input
                     type="text"
@@ -905,7 +987,7 @@ export function LeagueHubClient({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300">
-                    FA Full-Time Official Snippet (`lrcode` — Optional)
+                    FA Full-Time Official Snippet (lrcode — Optional)
                   </label>
                   <input
                     type="text"
@@ -1055,7 +1137,7 @@ export function LeagueHubClient({
                     B2B Venue & League Partnership Ready
                   </div>
                   <h3 className="text-base font-extrabold text-white">
-                    Authenticated JSON Ingest Webhook (`/api/league-sync/ingest`)
+                    Authenticated JSON Ingest Webhook (/api/league-sync/ingest)
                   </h3>
                   <p className="text-xs text-slate-400">
                     Share this endpoint and dedicated API key with Goals,
@@ -1165,7 +1247,7 @@ export function LeagueHubClient({
 
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
                     <Upload className="h-3.5 w-3.5" />
-                    Upload `.csv` / `.ics`
+                    Upload .csv / .ics
                     <input
                       type="file"
                       accept=".csv,.txt,.tsv,.ics"

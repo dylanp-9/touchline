@@ -133,7 +133,13 @@ export function StatsHubClient({
     position: number;
     points: number;
     played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
     goalDiff: number;
+    form: string | null;
   } | null;
 }) {
   const [seasonFilter, setSeasonFilter] = useState<string>(
@@ -266,6 +272,40 @@ export function StatsHubClient({
     }
 
     const played = filteredFixtures.length;
+    const canUseLeagueFallback =
+      played === 0 &&
+      (compFilter === "ALL" || compFilter === "LEAGUE") &&
+      (seasonFilter === "ALL_TIME" || seasonFilter === defaultSeasonId) &&
+      leaguePositionSummary !== null &&
+      leaguePositionSummary.played > 0;
+
+    if (canUseLeagueFallback && leaguePositionSummary) {
+      const lp = leaguePositionSummary;
+      const lpWinPct = lp.played > 0 ? Math.round((lp.won / lp.played) * 100) : 0;
+      const lpForm = (lp.form ?? "")
+        .toUpperCase()
+        .split("")
+        .filter((c): c is "W" | "D" | "L" => c === "W" || c === "D" || c === "L")
+        .slice(0, 5);
+      return {
+        played: lp.played,
+        won: lp.won,
+        drawn: lp.drawn,
+        lost: lp.lost,
+        gf: lp.goalsFor,
+        ga: lp.goalsAgainst,
+        gd: lp.goalDiff,
+        cleanSheets: 0,
+        winPct: lpWinPct,
+        homeW: 0,
+        homeP: 0,
+        awayW: 0,
+        awayP: 0,
+        form: lpForm,
+        source: "league" as const,
+      };
+    }
+
     const winPct = played > 0 ? Math.round((won / played) * 100) : 0;
 
     return {
@@ -283,8 +323,9 @@ export function StatsHubClient({
       awayW,
       awayP,
       form: form.slice(0, 5),
+      source: "fixtures" as const,
     };
-  }, [filteredFixtures]);
+  }, [filteredFixtures, compFilter, seasonFilter, defaultSeasonId, leaguePositionSummary]);
 
   // Available exact startingSlots in the filtered dataset
   const availableSlots = useMemo(() => {
@@ -584,7 +625,7 @@ export function StatsHubClient({
             {teamStats.played}P • {teamStats.won}W {teamStats.drawn}D{" "}
             {teamStats.lost}L
           </div>
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="font-bold text-emerald-400">
               {teamStats.winPct}% Win Rate
             </span>
@@ -606,6 +647,11 @@ export function StatsHubClient({
                 ))}
               </div>
             )}
+          </div>
+          <div className="mt-1 text-[10px] text-slate-500">
+            {teamStats.source === "league"
+              ? "From synced league table"
+              : "Finalized Touchline matchdays"}
           </div>
         </div>
 
@@ -631,6 +677,11 @@ export function StatsHubClient({
             </strong>{" "}
             • {teamStats.cleanSheets} Clean Sheet
             {teamStats.cleanSheets === 1 ? "" : "s"}
+          </div>
+          <div className="mt-1 text-[10px] text-slate-500">
+            {teamStats.source === "league"
+              ? "GF/GA from synced table • CS from matchdays"
+              : "Finalized Touchline matchdays"}
           </div>
         </div>
 
@@ -708,7 +759,7 @@ export function StatsHubClient({
             {topScorer && topScorer.goals > 0
               ? `${topScorer.goals} goal${topScorer.goals === 1 ? "" : "s"} in ${
                   topScorer.apps
-                } apps`
+                } app${topScorer.apps === 1 ? "" : "s"}`
               : "Log match stats to track"}
           </div>
         </div>

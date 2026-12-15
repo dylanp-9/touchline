@@ -89,7 +89,13 @@ export default async function TeamStatsPage({
     position: number;
     points: number;
     played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
     goalDiff: number;
+    form: string | null;
   } | null = null;
 
   for (const s of team.seasons) {
@@ -109,19 +115,28 @@ export default async function TeamStatsPage({
       });
     }
     for (const c of s.competitions) {
-      if (
-        !leaguePositionSummary &&
-        s.id === activeSeason?.id &&
-        c.standings[0]
-      ) {
+      if (s.id === activeSeason?.id && c.standings[0]) {
         const row = c.standings[0];
-        leaguePositionSummary = {
-          competitionName: c.name,
-          position: row.position,
-          points: row.points,
-          played: row.played,
-          goalDiff: row.goalDiff,
-        };
+        const hasMoreData =
+          !leaguePositionSummary ||
+          (leaguePositionSummary.points === 0 &&
+            leaguePositionSummary.played === 0 &&
+            (row.points > 0 || row.played > 0));
+        if (hasMoreData) {
+          leaguePositionSummary = {
+            competitionName: c.name,
+            position: row.position,
+            points: row.points,
+            played: row.played,
+            won: row.won,
+            drawn: row.drawn,
+            lost: row.lost,
+            goalsFor: row.goalsFor,
+            goalsAgainst: row.goalsAgainst,
+            goalDiff: row.goalDiff,
+            form: row.form ?? null,
+          };
+        }
       }
 
       for (const f of c.fixtures) {

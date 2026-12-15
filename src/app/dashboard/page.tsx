@@ -153,7 +153,7 @@ export default async function DashboardPage() {
                     <div className="flex items-center gap-3.5">
                       <TeamCrestBadge
                         teamName={team.name}
-                        badgeDataUrl={team.badgeDataUrl}
+                        badgeDataUrl={team.badgeDataUrl ?? team.club.badgeDataUrl}
                         primaryHex={team.primaryKitHex}
                         secondaryHex={team.secondaryKitHex}
                         kitPattern={team.kitPattern}
@@ -229,7 +229,7 @@ export default async function DashboardPage() {
                               ? `${pendingCount} awaiting approval`
                               : guestCount > 0
                               ? `+ ${guestCount} guest ringer${guestCount > 1 ? "s" : ""}`
-                              : "No guests added"}
+                              : "0 guests"}
                           </div>
                         </div>
 
