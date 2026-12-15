@@ -21,7 +21,8 @@ export const getUserAccessibleTeams = cache(async function getUserAccessibleTeam
       primaryKitHex: true,
       secondaryKitHex: true,
       kitPattern: true,
-      club: { select: { name: true } },
+      badgeDataUrl: true,
+      club: { select: { name: true, badgeDataUrl: true } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -34,7 +35,7 @@ export const getUserAccessibleTeams = cache(async function getUserAccessibleTeam
     primaryKitHex: t.primaryKitHex,
     secondaryKitHex: t.secondaryKitHex,
     kitPattern: t.kitPattern,
-    badgeDataUrl: null,
+    badgeDataUrl: t.badgeDataUrl ?? t.club.badgeDataUrl ?? null,
     clubName: t.club.name,
   }));
 });
