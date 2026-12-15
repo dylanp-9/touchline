@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   Coins,
   Gavel,
-  CheckCircle2,
   Clock,
   Pencil,
   Trash2,
@@ -24,6 +23,10 @@ import {
   UserCheck,
   Copy,
   Share2,
+  ChevronDown,
+  Rows3,
+  LayoutList,
+  BadgeCheck,
 } from "lucide-react";
 import {
   addSquadMemberAction,
@@ -37,6 +40,10 @@ import { generatePlayerPasswordResetLinkAction } from "@/app/actions/password-re
 import { derivePositionGroup } from "@/lib/formats";
 import { formatPence, formatPlayerBalance } from "@/lib/money";
 import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
+import {
+  DEFAULT_TEAM_STAT_CONFIG,
+  type TeamStatConfig,
+} from "@/lib/stat-config";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import { InviteShareCard } from "@/components/InviteShareCard";
 import type {
@@ -47,6 +54,13 @@ import type {
   PositionGroup,
   SquadRole,
 } from "@prisma/client";
+
+export interface PlayerStatSummary {
+  apps: number;
+  goals: number;
+  assists: number;
+  motm: number;
+}
 
 export interface SquadMemberRow {
   id: string;
@@ -70,6 +84,7 @@ export interface SquadMemberRow {
   seasonSubTierName: string | null;
   seasonSubTierAmountPence: number | null;
   balancePence: number;
+  stats?: PlayerStatSummary;
 }
 
 export interface SubTierOption {
@@ -106,6 +121,7 @@ export function SquadRosterManager({
   kitPattern = "SOLID",
   members,
   subTiers,
+  statConfig = DEFAULT_TEAM_STAT_CONFIG,
   canManage,
   canEditFinances,
   currentUserId,
@@ -121,6 +137,7 @@ export function SquadRosterManager({
   kitPattern?: KitPattern;
   members: SquadMemberRow[];
   subTiers: SubTierOption[];
+  statConfig?: TeamStatConfig;
   canManage: boolean;
   canEditFinances: boolean;
   currentUserId: string;
@@ -151,6 +168,8 @@ export function SquadRosterManager({
     "ALL" | "GK" | "DEF" | "MID" | "FWD" | "GUEST" | "UNCLAIMED" | "PENDING"
   >("ALL");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"compact" | "detailed">("compact");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [resetLinkByMember, setResetLinkByMember] = useState<
     Record<string, string>
   >({});
@@ -794,8 +813,8 @@ export function SquadRosterManager({
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Filter Bar & View Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -843,141 +862,434 @@ export function SquadRosterManager({
             </button>
           ))}
         </div>
+
+        <div
+          className="inline-flex shrink-0 items-center rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs"
+          role="group"
+          aria-label="Squad view mode"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode("compact")}
+            aria-pressed={viewMode === "compact"}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+              viewMode === "compact"
+                ? "bg-team-accent text-team-ink"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <Rows3 className="h-3.5 w-3.5" />
+            Compact
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("detailed")}
+            aria-pressed={viewMode === "detailed"}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+              viewMode === "detailed"
+                ? "bg-team-accent text-team-ink"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <LayoutList className="h-3.5 w-3.5" />
+            Detailed
+          </button>
+        </div>
       </div>
 
       {/* Squad Roster List */}
-      <div className="space-y-3">
+      <div className={viewMode === "compact" ? "space-y-1.5" : "space-y-3"}>
         {filteredMembers.map((member) => {
           const bal = formatPlayerBalance(member.balancePence);
           const isEditing = editingId === member.id;
           const isMe = member.userId === currentUserId;
+          const isCompact = viewMode === "compact";
+          const isExpanded = !isCompact || expandedId === member.id || isEditing;
+          const isClaimed =
+            member.memberType === "SQUAD" &&
+            member.userId !== null &&
+            member.claimStatus !== "PENDING";
+          const isPending =
+            member.userId !== null && member.claimStatus === "PENDING";
+          const isUnclaimed =
+            member.memberType === "SQUAD" && member.userId === null;
+          const positionLabel =
+            isSmallSided || member.preferredGroup === member.preferredSlot
+              ? member.preferredSlot === "Unassigned"
+                ? "Unassigned"
+                : member.preferredGroup
+              : `${member.preferredGroup} • ${member.preferredSlot}`;
+
+          const statItems: Array<{ label: string; value: number }> = [];
+          if (statConfig.appearances) {
+            statItems.push({ label: "Apps", value: member.stats?.apps ?? 0 });
+          }
+          if (statConfig.goals) {
+            statItems.push({ label: "Goals", value: member.stats?.goals ?? 0 });
+          }
+          if (statConfig.assists) {
+            statItems.push({
+              label: "Assists",
+              value: member.stats?.assists ?? 0,
+            });
+          }
+          if (statConfig.motm) {
+            statItems.push({ label: "MOTM", value: member.stats?.motm ?? 0 });
+          }
 
           return (
             <div
               key={member.id}
-              className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-slate-700/90"
+              className={`rounded-2xl border transition ${
+                isCompact
+                  ? isUnclaimed
+                    ? "border-slate-800/70 bg-slate-900/55 px-3 py-1.5 hover:border-slate-700/80"
+                    : "border-slate-800 bg-slate-900/80 px-3 py-1.5 hover:border-slate-700/90"
+                  : isUnclaimed
+                  ? "border-slate-800/80 bg-slate-900/65 p-4 hover:border-slate-700/90"
+                  : "border-slate-800 bg-slate-900/80 p-4 hover:border-slate-700/90"
+              }`}
             >
-              <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                <div className="flex items-start gap-3.5">
-                  <JerseyIcon
-                    number={member.shirtNumber ?? "—"}
-                    primaryHex={primaryKitHex}
-                    secondaryHex={secondaryKitHex}
-                    kitPattern={kitPattern}
-                    size="md"
-                  />
-
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-white">
-                        {getPrimaryPlayerName(
+              {isCompact ? (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpandedId(expandedId === member.id ? null : member.id)
+                    }
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <JerseyIcon
+                        number={member.shirtNumber ?? "—"}
+                        primaryHex={primaryKitHex}
+                        secondaryHex={secondaryKitHex}
+                        kitPattern={kitPattern}
+                        size="sm"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span
+                          className={`truncate text-sm font-bold ${
+                            isUnclaimed ? "text-slate-300" : "text-white"
+                          }`}
+                        >
+                          {getPrimaryPlayerName(
+                            member.displayName,
+                            member.nickname
+                          )}
+                        </span>
+                        {hasDistinctNickname(
                           member.displayName,
                           member.nickname
+                        ) && (
+                          <span
+                            className={`truncate text-xs font-medium ${
+                              isUnclaimed ? "text-slate-500" : "text-slate-400"
+                            }`}
+                          >
+                            ({member.displayName})
+                          </span>
                         )}
-                      </span>
-                      {hasDistinctNickname(
-                        member.displayName,
-                        member.nickname
-                      ) && (
-                        <span className="text-xs font-medium text-slate-400">
-                          ({member.displayName})
+                        {isClaimed && (
+                          <BadgeCheck
+                            className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                            aria-label="Claimed"
+                          />
+                        )}
+                        <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+                          {positionLabel}
                         </span>
-                      )}
-                      {isMe && (
-                        <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
-                          You
-                        </span>
-                      )}
-                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-team-text">
-                        {isSmallSided || member.preferredGroup === member.preferredSlot
-                          ? member.preferredSlot === "Unassigned"
-                            ? "Unassigned"
-                            : member.preferredGroup
-                          : `${member.preferredGroup} • ${member.preferredSlot}`}
-                      </span>
-
-                      {member.memberType === "GUEST" ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
-                          <Sparkles className="h-3 w-3" />
-                          Guest / Ringer
-                        </span>
-                      ) : member.userId && member.claimStatus === "PENDING" ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/35">
-                          <Clock className="h-3 w-3" />
-                          Pending Approval
-                        </span>
-                      ) : member.userId ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Claimed
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400">
-                          <Clock className="h-3 w-3" />
-                          Unclaimed
-                        </span>
-                      )}
+                      </div>
                     </div>
 
-                    {/* Delegated Role & Fee Rule Chips */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {member.role === "MANAGER" && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
-                          <ShieldCheck className="h-3 w-3" />
-                          Manager
-                        </span>
-                      )}
-                      {(member.isTreasurer || member.role === "TREASURER") && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
-                          <Coins className="h-3 w-3" />
-                          Treasurer
-                        </span>
-                      )}
-                      {(member.isFineMaster ||
-                        member.role === "FINE_MASTER") && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-300">
-                          <Gavel className="h-3 w-3" />
-                          Fine Master
-                        </span>
-                      )}
-
-                      <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
-                        {EXEMPTION_LABELS[member.feeExemptionType]}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        title={bal.label}
+                        className={`text-xs font-extrabold whitespace-nowrap num ${
+                          bal.state === "CREDIT"
+                            ? "text-emerald-400"
+                            : bal.state === "OWES"
+                            ? "text-rose-400"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {bal.formatted}
                       </span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                          isExpanded ? "rotate-180 text-slate-300" : ""
+                        }`}
+                      />
+                    </div>
+                  </button>
 
-                      {member.seasonSubTierName && (
+                  {isExpanded && (
+                    <div className="mt-2 space-y-2.5 border-t border-slate-800/80 pt-2.5">
+                      {statItems.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2">
+                          {statItems.map((st) => (
+                            <div
+                              key={st.label}
+                              className="flex items-baseline gap-1.5 pr-2 last:pr-0"
+                            >
+                              <span className="num text-sm font-extrabold text-white">
+                                {st.value}
+                              </span>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                {st.label}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {isMe && (
+                            <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
+                              You
+                            </span>
+                          )}
+                          {member.memberType === "GUEST" && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300 ring-1 ring-amber-500/30">
+                              <Sparkles className="h-3 w-3" />
+                              Guest / Ringer
+                            </span>
+                          )}
+                          {isPending && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                              <Clock className="h-3 w-3" />
+                              Pending Approval
+                            </span>
+                          )}
+                          {member.role === "MANAGER" && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
+                              <ShieldCheck className="h-3 w-3" />
+                              Manager
+                            </span>
+                          )}
+                          {(member.isTreasurer ||
+                            member.role === "TREASURER") && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
+                              <Coins className="h-3 w-3" />
+                              Treasurer
+                            </span>
+                          )}
+                          {(member.isFineMaster ||
+                            member.role === "FINE_MASTER") && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-300">
+                              <Gavel className="h-3 w-3" />
+                              Fine Master
+                            </span>
+                          )}
+                          <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
+                            {EXEMPTION_LABELS[member.feeExemptionType]}
+                          </span>
+                          {member.seasonSubTierName && (
+                            <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
+                              Sub: {member.seasonSubTierName} (
+                              {formatPence(
+                                member.seasonSubTierAmountPence ?? 0
+                              )}
+                              )
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canManage && isPending && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={pendingClaimId === member.id}
+                                onClick={() =>
+                                  handleClaimDecision(member.id, "approve")
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                {pendingClaimId === member.id
+                                  ? "Working…"
+                                  : "Approve"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={pendingClaimId === member.id}
+                                onClick={() =>
+                                  handleClaimDecision(member.id, "reject")
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {(canManage || canEditFinances || isMe) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingId(isEditing ? null : member.id)
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                            >
+                              {isEditing ? (
+                                <>
+                                  <X className="h-3.5 w-3.5" />
+                                  Close
+                                </>
+                              ) : (
+                                <>
+                                  <Pencil className="h-3.5 w-3.5" />
+                                  {!canManage && !canEditFinances
+                                    ? "Edit Nickname"
+                                    : "Edit"}
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                  <div className="flex items-start gap-3.5">
+                    <JerseyIcon
+                      number={member.shirtNumber ?? "—"}
+                      primaryHex={primaryKitHex}
+                      secondaryHex={secondaryKitHex}
+                      kitPattern={kitPattern}
+                      size="md"
+                    />
+
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`text-base font-bold ${
+                            isUnclaimed ? "text-slate-300" : "text-white"
+                          }`}
+                        >
+                          {getPrimaryPlayerName(
+                            member.displayName,
+                            member.nickname
+                          )}
+                        </span>
+                        {hasDistinctNickname(
+                          member.displayName,
+                          member.nickname
+                        ) && (
+                          <span className="text-xs font-medium text-slate-400">
+                            ({member.displayName})
+                          </span>
+                        )}
+                        {isClaimed && (
+                          <BadgeCheck
+                            className="h-4 w-4 shrink-0 text-emerald-400"
+                            aria-label="Claimed"
+                          />
+                        )}
+                        {isMe && (
+                          <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
+                            You
+                          </span>
+                        )}
+                        <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-team-text">
+                          {positionLabel}
+                        </span>
+
+                        {member.memberType === "GUEST" && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
+                            <Sparkles className="h-3 w-3" />
+                            Guest / Ringer
+                          </span>
+                        )}
+                        {isPending && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                            <Clock className="h-3 w-3" />
+                            Pending Approval
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Delegated Role & Fee Rule Chips */}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {member.role === "MANAGER" && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            Manager
+                          </span>
+                        )}
+                        {(member.isTreasurer ||
+                          member.role === "TREASURER") && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
+                            <Coins className="h-3 w-3" />
+                            Treasurer
+                          </span>
+                        )}
+                        {(member.isFineMaster ||
+                          member.role === "FINE_MASTER") && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-300">
+                            <Gavel className="h-3 w-3" />
+                            Fine Master
+                          </span>
+                        )}
+
                         <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
-                          Sub: {member.seasonSubTierName} (
-                          {formatPence(member.seasonSubTierAmountPence ?? 0)})
+                          {EXEMPTION_LABELS[member.feeExemptionType]}
                         </span>
+
+                        {member.seasonSubTierName && (
+                          <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
+                            Sub: {member.seasonSubTierName} (
+                            {formatPence(member.seasonSubTierAmountPence ?? 0)})
+                          </span>
+                        )}
+                      </div>
+
+                      {statItems.length > 0 && (
+                        <div className="mt-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1">
+                          {statItems.map((st) => (
+                            <span
+                              key={st.label}
+                              className="inline-flex items-baseline gap-1"
+                            >
+                              <span className="num text-xs font-extrabold text-white">
+                                {st.value}
+                              </span>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                {st.label}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>
-                </div>
 
-                {/* Right: Outstanding Balance visible to all squad members + Edit Trigger for Managers/Treasurers */}
-                <div className="flex items-center justify-between gap-4 border-t border-slate-800/80 pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
-                  <div className="text-left lg:text-right">
-                    <div
-                      className={`text-sm font-extrabold ${
-                        bal.state === "CREDIT"
-                          ? "text-emerald-400"
-                          : bal.state === "OWES"
-                          ? "text-rose-400"
-                          : "text-slate-200"
-                      }`}
-                    >
-                      {bal.formatted}
+                  {/* Right: Outstanding Balance visible to all squad members + Edit Trigger for Managers/Treasurers */}
+                  <div className="flex items-center justify-between gap-4 border-t border-slate-800/80 pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
+                    <div className="text-left lg:text-right">
+                      <div
+                        className={`text-sm font-extrabold ${
+                          bal.state === "CREDIT"
+                            ? "text-emerald-400"
+                            : bal.state === "OWES"
+                            ? "text-rose-400"
+                            : "text-slate-200"
+                        }`}
+                      >
+                        {bal.formatted}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {bal.label}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      {bal.label}
-                    </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {canManage &&
-                      member.userId &&
-                      member.claimStatus === "PENDING" && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canManage && isPending && (
                         <>
                           <button
                             type="button"
@@ -1006,32 +1318,33 @@ export function SquadRosterManager({
                         </>
                       )}
 
-                    {(canManage || canEditFinances || isMe) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingId(isEditing ? null : member.id)
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
-                      >
-                        {isEditing ? (
-                          <>
-                            <X className="h-3.5 w-3.5" />
-                            Close
-                          </>
-                        ) : (
-                          <>
-                            <Pencil className="h-3.5 w-3.5" />
-                            {!canManage && !canEditFinances
-                              ? "Edit Nickname"
-                              : "Edit"}
-                          </>
-                        )}
-                      </button>
-                    )}
+                      {(canManage || canEditFinances || isMe) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingId(isEditing ? null : member.id)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                        >
+                          {isEditing ? (
+                            <>
+                              <X className="h-3.5 w-3.5" />
+                              Close
+                            </>
+                          ) : (
+                            <>
+                              <Pencil className="h-3.5 w-3.5" />
+                              {!canManage && !canEditFinances
+                                ? "Edit Nickname"
+                                : "Edit"}
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Inline Edit Drawer */}
               {isEditing && (

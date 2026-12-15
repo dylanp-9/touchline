@@ -378,7 +378,7 @@ export default async function TeamOverviewPage({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-white">
-                      {fix.venueType === "HOME" ? "vs" : "@"} {fix.opponent}
+                      vs {fix.opponent}
                     </p>
                     <p className="truncate text-xs text-slate-500">
                       {fix.competition.name} · {fmtTime(fix.kickoffAt)}

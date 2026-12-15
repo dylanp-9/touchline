@@ -5,6 +5,7 @@ import { getUserAccessibleTeams } from "@/lib/queries";
 import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
+import { resolveTeamStatConfig } from "@/lib/stat-config";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   SquadRosterManager,
@@ -51,22 +52,58 @@ export default async function TeamSquadPage({
     notFound();
   }
 
-  const [access, navTeams, ledgerGroups] = await Promise.all([
-    getUserTeamAccess(user.id, team.id),
-    getUserAccessibleTeams(user.id),
-    prisma.ledgerEntry.groupBy({
-      by: ["squadMemberId", "kind"],
-      where: {
-        teamId: team.id,
-        squadMemberId: { not: null },
-        status: "POSTED",
-        kind: { in: ["CHARGE", "PAYMENT"] },
-      },
-      _sum: {
-        amountPence: true,
-      },
-    }),
-  ]);
+  const activeSeason = team.seasons[0] ?? null;
+
+  const [access, navTeams, ledgerGroups, appearanceStats, seasonOffsets] =
+    await Promise.all([
+      getUserTeamAccess(user.id, team.id),
+      getUserAccessibleTeams(user.id),
+      prisma.ledgerEntry.groupBy({
+        by: ["squadMemberId", "kind"],
+        where: {
+          teamId: team.id,
+          squadMemberId: { not: null },
+          status: "POSTED",
+          kind: { in: ["CHARGE", "PAYMENT"] },
+        },
+        _sum: {
+          amountPence: true,
+        },
+      }),
+      activeSeason
+        ? prisma.appearanceStat.findMany({
+            where: {
+              appearanceType: { in: ["STARTER", "SUB_PLAYED"] },
+              fixture: {
+                status: "COMPLETED",
+                competition: {
+                  seasonId: activeSeason.id,
+                },
+              },
+            },
+            select: {
+              squadMemberId: true,
+              goals: true,
+              assists: true,
+              isMotm: true,
+            },
+          })
+        : Promise.resolve([]),
+      activeSeason
+        ? prisma.seasonStatOffset.findMany({
+            where: {
+              seasonId: activeSeason.id,
+            },
+            select: {
+              squadMemberId: true,
+              appearances: true,
+              goals: true,
+              assists: true,
+              motm: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
   if (!access) {
     redirect("/dashboard");
@@ -87,12 +124,44 @@ export default async function TeamSquadPage({
       playerBalancesPence.set(row.squadMemberId, prev + sum);
     }
   }
-  const activeSeason = team.seasons[0] ?? null;
+  const statsByMember = new Map<
+    string,
+    { apps: number; goals: number; assists: number; motm: number }
+  >();
+  for (const row of appearanceStats) {
+    const cur = statsByMember.get(row.squadMemberId) ?? {
+      apps: 0,
+      goals: 0,
+      assists: 0,
+      motm: 0,
+    };
+    cur.apps += 1;
+    cur.goals += row.goals;
+    cur.assists += row.assists;
+    if (row.isMotm) cur.motm += 1;
+    statsByMember.set(row.squadMemberId, cur);
+  }
+  for (const o of seasonOffsets) {
+    const cur = statsByMember.get(o.squadMemberId) ?? {
+      apps: 0,
+      goals: 0,
+      assists: 0,
+      motm: 0,
+    };
+    cur.apps += o.appearances;
+    cur.goals += o.goals;
+    cur.assists += o.assists;
+    cur.motm += o.motm;
+    statsByMember.set(o.squadMemberId, cur);
+  }
+
+  const statConfig = resolveTeamStatConfig(team.statConfig);
 
   const memberRows: SquadMemberRow[] = team.squad.map((m) => {
     const rawBal = playerBalancesPence.get(m.id) ?? 0;
     const canSeeFullBal =
       access.isManager || access.isTreasurer || m.userId === user.id;
+    const rawStats = statsByMember.get(m.id);
     return {
       id: m.id,
       userId: m.userId,
@@ -116,6 +185,12 @@ export default async function TeamSquadPage({
       seasonSubTierAmountPence: m.seasonSubTier?.amountPence ?? null,
       // Everyone can see outstanding amounts owed (< 0); positive prepaid credits stay private to self & Treasurer/Manager
       balancePence: canSeeFullBal ? rawBal : Math.min(0, rawBal),
+      stats: {
+        apps: Math.max(0, rawStats?.apps ?? 0),
+        goals: Math.max(0, rawStats?.goals ?? 0),
+        assists: Math.max(0, rawStats?.assists ?? 0),
+        motm: Math.max(0, rawStats?.motm ?? 0),
+      },
     };
   });
 
@@ -163,6 +238,7 @@ export default async function TeamSquadPage({
         kitPattern={team.kitPattern}
         members={memberRows}
         subTiers={activeSeason?.subTiers ?? []}
+        statConfig={statConfig}
         canManage={access.isManager}
         canEditFinances={access.isTreasurer}
         currentUserId={user.id}

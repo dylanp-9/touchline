@@ -100,10 +100,9 @@ export function RsvpQuickButtons({
   };
 
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {opt("AVAILABLE", "I'm in")}
-      {opt("MAYBE", "Maybe")}
-      {opt("UNAVAILABLE", "Out")}
+    <div className="grid grid-cols-2 gap-2 min-w-[160px]">
+      {opt("AVAILABLE", "IN")}
+      {opt("UNAVAILABLE", "OUT")}
     </div>
   );
 }
