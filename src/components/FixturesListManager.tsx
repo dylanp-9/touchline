@@ -2,7 +2,6 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Calendar,
   Plus,
@@ -74,7 +73,6 @@ export function FixturesListManager({
   fixtures: FixtureSummaryCard[];
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [state, action, isPending] = useActionState(createFixtureAction, null);
   const [showCreate, setShowCreate] = useState(fixtures.length === 0 && canManage);
   const [compMode, setCompMode] = useState<"existing" | "new">(
@@ -92,7 +90,6 @@ export function FixturesListManager({
         setDeleteError(res.error);
       } else {
         setConfirmDeleteId(null);
-        router.refresh();
       }
     });
   };

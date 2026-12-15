@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { submitRsvpAction } from "@/app/actions/fixtures";
 
 type Rsvp = "AVAILABLE" | "MAYBE" | "UNAVAILABLE";
@@ -56,7 +55,6 @@ export function RsvpQuickButtons({
   squadMemberId: string;
   current: Rsvp | null;
 }) {
-  const router = useRouter();
   const [status, setStatus] = useState<Rsvp | null>(current);
   const [burst, setBurst] = useState(0);
   const [pending, startTransition] = useTransition();
@@ -74,7 +72,6 @@ export function RsvpQuickButtons({
     startTransition(async () => {
       try {
         await submitRsvpAction(fd);
-        router.refresh();
       } catch {
         setStatus(prev);
       }
@@ -86,9 +83,9 @@ export function RsvpQuickButtons({
     return (
       <button
         type="button"
-        disabled={pending && active}
+        disabled={pending}
         onClick={() => send(value)}
-        className={`relative rounded-full py-3 text-sm font-bold transition-colors ${
+        className={`relative rounded-full py-3 text-sm font-bold transition-colors disabled:cursor-wait ${
           active
             ? value === "UNAVAILABLE"
               ? "bg-black/50 text-white ring-1 ring-white/30"

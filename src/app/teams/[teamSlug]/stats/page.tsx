@@ -174,7 +174,9 @@ export default async function TeamStatsPage({
       </div>
 
       <StatsHubClient
+        teamId={team.id}
         teamSlug={team.slug}
+        canManage={access.isManager}
         primaryKitHex={team.primaryKitHex}
         secondaryKitHex={team.secondaryKitHex}
         kitPattern={team.kitPattern}

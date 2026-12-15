@@ -18,19 +18,15 @@ export function getInitials(name: string, fallback = "FC"): string {
 export function TeamCrestBadge({
   teamName,
   badgeDataUrl,
-  primaryHex,
-  secondaryHex,
-  kitPattern = "SOLID",
   size = "md",
 }: {
   teamName: string;
   badgeDataUrl?: string | null;
-  primaryHex: string;
-  secondaryHex: string;
+  primaryHex?: string;
+  secondaryHex?: string;
   kitPattern?: KitPattern;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
 }) {
-  const uid = useId().replace(/:/g, "");
   const dims =
     size === "xs"
       ? "h-6 w-6"
@@ -42,80 +38,19 @@ export function TeamCrestBadge({
       ? "h-16 w-16"
       : "h-20 w-20";
 
-  if (badgeDataUrl) {
-    return (
-      <div
-        className={`${dims} relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-900/90 p-1 shadow-md ring-1 ring-white/15`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={badgeDataUrl}
-          alt={`${teamName} crest`}
-          className="h-full w-full object-contain"
-        />
-      </div>
-    );
-  }
-
-  const initials = getInitials(teamName);
-  const clipId = `crest-clip-${uid}`;
+  const radius = size === "xs" ? "rounded-lg" : "rounded-2xl";
+  const src = badgeDataUrl || "/touchline-logo.png";
 
   return (
-    <div className={`${dims} relative flex shrink-0 items-center justify-center`}>
-      <svg viewBox="0 0 64 72" className="h-full w-full drop-shadow">
-        <defs>
-          <clipPath id={clipId}>
-            <path d="M8 8 H56 V36 C56 52 32 64 32 64 C32 64 8 52 8 36 Z" />
-          </clipPath>
-        </defs>
-
-        <g clipPath={`url(#${clipId})`}>
-          <rect x="0" y="0" width="64" height="72" fill={primaryHex} />
-          {kitPattern === "STRIPES" && (
-            <>
-              <rect x="14" y="0" width="9" height="72" fill={secondaryHex} />
-              <rect x="28" y="0" width="8" height="72" fill={secondaryHex} />
-              <rect x="41" y="0" width="9" height="72" fill={secondaryHex} />
-            </>
-          )}
-          {kitPattern === "HOOPS" && (
-            <>
-              <rect x="0" y="14" width="64" height="9" fill={secondaryHex} />
-              <rect x="0" y="30" width="64" height="9" fill={secondaryHex} />
-              <rect x="0" y="46" width="64" height="9" fill={secondaryHex} />
-            </>
-          )}
-          {kitPattern === "HALVES" && (
-            <rect x="32" y="0" width="32" height="72" fill={secondaryHex} />
-          )}
-          <rect
-            x="0"
-            y="23"
-            width="64"
-            height="18"
-            fill="rgba(2, 6, 23, 0.72)"
-          />
-        </g>
-
-        <path
-          d="M8 8 H56 V36 C56 52 32 64 32 64 C32 64 8 52 8 36 Z"
-          fill="none"
-          stroke={secondaryHex}
-          strokeWidth="3"
-        />
-
-        <text
-          x="32"
-          y="36"
-          textAnchor="middle"
-          fill="#ffffff"
-          fontSize={initials.length > 2 ? "12" : "14"}
-          fontWeight="800"
-          fontFamily="system-ui, sans-serif"
-        >
-          {initials}
-        </text>
-      </svg>
+    <div
+      className={`${dims} ${radius} relative flex shrink-0 items-center justify-center overflow-hidden bg-slate-900/90 p-0.5 shadow-md ring-1 ring-white/15`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={badgeDataUrl ? `${teamName} crest` : `${teamName} emblem`}
+        className="h-full w-full rounded-[inherit] object-contain"
+      />
     </div>
   );
 }

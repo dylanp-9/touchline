@@ -82,9 +82,15 @@ export function AppShell({
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link
               href="/dashboard"
-              className="shrink-0 font-display text-xl font-bold uppercase tracking-wide text-white"
+              className="flex shrink-0 items-center gap-2 font-display text-xl font-bold uppercase tracking-wide text-white"
             >
-              Touchline
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/touchline-logo.png"
+                alt="Touchline"
+                className="h-7 w-7 rounded-lg object-cover ring-1 ring-white/15"
+              />
+              <span>Touchline</span>
             </Link>
 
             {teams.length > 0 && (

@@ -496,3 +496,155 @@ export async function manageMotmPollAction(payload: {
       : "MOTM poll closed (no votes cast yet — use Manager Override if needed).",
   };
 }
+
+export async function upsertPlayerMatchStatAction(payload: {
+  teamId: string;
+  teamSlug: string;
+  fixtureId: string;
+  squadMemberId: string;
+  appearanceType: AppearanceType;
+  minutesPlayed: number;
+  goals: number;
+  assists: number;
+  cleanSheet: boolean;
+  yellowCards: number;
+  redCards: number;
+  sinBins: number;
+  isMotm: boolean;
+  newMatch?: {
+    opponent: string;
+    kickoffDate: string;
+    teamGoals: number;
+    opponentGoals: number;
+  };
+}): Promise<{ success?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, payload.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can log or edit player stats." };
+  }
+
+  const member = await prisma.squadMember.findFirst({
+    where: { id: payload.squadMemberId, teamId: payload.teamId },
+    select: { id: true, preferredSlot: true },
+  });
+  if (!member) {
+    return { error: "Squad member not found on this team." };
+  }
+
+  let resolvedFixtureId = payload.fixtureId;
+
+  if (payload.fixtureId === "__NEW__") {
+    const opponent = payload.newMatch?.opponent?.trim() ?? "";
+    if (!opponent) {
+      return { error: "Opponent name is required when logging a new match." };
+    }
+    const kickoffDate =
+      payload.newMatch?.kickoffDate?.trim() ||
+      new Date().toISOString().slice(0, 10);
+    const kickoffAt = new Date(`${kickoffDate}T10:30:00`);
+    if (Number.isNaN(kickoffAt.getTime())) {
+      return { error: "Invalid match date." };
+    }
+
+    let season = await prisma.season.findFirst({
+      where: { teamId: payload.teamId, isActive: true },
+      include: { competitions: { take: 1 } },
+    });
+    if (!season) {
+      season = await prisma.season.create({
+        data: {
+          teamId: payload.teamId,
+          name: "2026/27 Season",
+          isActive: true,
+          startDate: new Date(),
+          competitions: {
+            create: { name: "League Division", type: "LEAGUE" },
+          },
+        },
+        include: { competitions: { take: 1 } },
+      });
+    }
+    let competition = season.competitions[0] ?? null;
+    if (!competition) {
+      competition = await prisma.competition.create({
+        data: {
+          seasonId: season.id,
+          name: "League Division",
+          type: "LEAGUE",
+        },
+      });
+    }
+
+    const createdFixture = await prisma.fixture.create({
+      data: {
+        competitionId: competition.id,
+        opponent,
+        kickoffAt,
+        status: "COMPLETED",
+        teamGoals: Math.max(0, Math.floor(payload.newMatch?.teamGoals ?? 0)),
+        opponentGoals: Math.max(
+          0,
+          Math.floor(payload.newMatch?.opponentGoals ?? 0)
+        ),
+      },
+    });
+    resolvedFixtureId = createdFixture.id;
+  } else {
+    const fixture = await verifyFixtureBelongsToTeam(
+      payload.fixtureId,
+      payload.teamId
+    );
+    if (!fixture) {
+      return { error: "Fixture not found on this team." };
+    }
+    if (fixture.status !== "COMPLETED") {
+      await prisma.fixture.update({
+        where: { id: fixture.id },
+        data: { status: "COMPLETED" },
+      });
+    }
+  }
+
+  const clampInt = (n: number) => Math.max(0, Math.floor(Number.isFinite(n) ? n : 0));
+  const startingSlot = member.preferredSlot || "CM";
+  const positionGroup = derivePositionGroup(startingSlot);
+
+  await prisma.appearanceStat.upsert({
+    where: {
+      fixtureId_squadMemberId: {
+        fixtureId: resolvedFixtureId,
+        squadMemberId: member.id,
+      },
+    },
+    update: {
+      appearanceType: payload.appearanceType,
+      minutesPlayed: clampInt(payload.minutesPlayed),
+      goals: clampInt(payload.goals),
+      assists: clampInt(payload.assists),
+      cleanSheet: Boolean(payload.cleanSheet),
+      yellowCards: clampInt(payload.yellowCards),
+      redCards: clampInt(payload.redCards),
+      sinBins: clampInt(payload.sinBins),
+      isMotm: Boolean(payload.isMotm),
+    },
+    create: {
+      fixtureId: resolvedFixtureId,
+      squadMemberId: member.id,
+      appearanceType: payload.appearanceType,
+      startingSlot,
+      positionGroup,
+      minutesPlayed: clampInt(payload.minutesPlayed),
+      goals: clampInt(payload.goals),
+      assists: clampInt(payload.assists),
+      cleanSheet: Boolean(payload.cleanSheet),
+      yellowCards: clampInt(payload.yellowCards),
+      redCards: clampInt(payload.redCards),
+      sinBins: clampInt(payload.sinBins),
+      isMotm: Boolean(payload.isMotm),
+    },
+  });
+
+  revalidateMatchPaths(payload.teamSlug, resolvedFixtureId);
+  return { success: "Player stats saved." };
+}

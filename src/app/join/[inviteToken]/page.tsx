@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Shield, CheckCircle2, Clock, ArrowRight } from "lucide-react";
+import { CheckCircle2, Clock, ArrowRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { MATCH_FORMATS } from "@/lib/formats";
@@ -86,9 +86,12 @@ export default async function JoinTeamClaimPage({
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600/20 ring-1 ring-emerald-500/40">
-              <Shield className="h-4 w-4 text-emerald-400" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/touchline-logo.png"
+              alt="Touchline"
+              className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/15"
+            />
             <span className="text-sm font-bold text-white">Touchline</span>
           </Link>
           {currentUser && (

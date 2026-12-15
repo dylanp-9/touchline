@@ -115,7 +115,6 @@ export function FixtureMatchdayHub({
         setDeleteError(res.error);
       } else {
         router.push(`/teams/${teamSlug}/fixtures`);
-        router.refresh();
       }
     });
   };

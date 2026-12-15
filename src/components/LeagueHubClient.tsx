@@ -358,7 +358,6 @@ export function LeagueHubClient({
       } else {
         setConfirmDeleteResultId(null);
         setToast({ kind: "ok", text: res.success ?? "Division result deleted." });
-        router.refresh();
       }
     });
   };
@@ -380,7 +379,6 @@ export function LeagueHubClient({
       } else {
         setToast({ kind: "ok", text: res.success ?? "Synced!" });
         setRawPaste("");
-        router.refresh();
       }
     });
   };

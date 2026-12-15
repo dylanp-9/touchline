@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Trophy,
@@ -10,9 +10,13 @@ import {
   Gavel,
   Filter,
   ArrowUpDown,
+  Plus,
+  X,
+  Check,
 } from "lucide-react";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
 import { formatPence } from "@/lib/money";
+import { upsertPlayerMatchStatAction } from "@/app/actions/post-match";
 import type {
   AppearanceType,
   CompetitionType,
@@ -70,7 +74,9 @@ export interface StatsSquadPlayer {
 type SortKey = "goals" | "assists" | "ga" | "apps" | "motm" | "cs" | "fines";
 
 export function StatsHubClient({
+  teamId,
   teamSlug,
+  canManage,
   primaryKitHex,
   secondaryKitHex,
   kitPattern,
@@ -82,7 +88,9 @@ export function StatsHubClient({
   squad,
   leaguePositionSummary,
 }: {
+  teamId: string;
   teamSlug: string;
+  canManage: boolean;
   primaryKitHex: string;
   secondaryKitHex: string;
   kitPattern: KitPattern;
@@ -109,6 +117,105 @@ export function StatsHubClient({
   );
   const [slotFilter, setSlotFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<SortKey>("goals");
+
+  const [logOpen, setLogOpen] = useState(false);
+  const [statFixtureId, setStatFixtureId] = useState<string>(
+    fixtures[0]?.id ?? "__NEW__"
+  );
+  const [statMemberId, setStatMemberId] = useState<string>(squad[0]?.id ?? "");
+  const [statAppType, setStatAppType] = useState<AppearanceType>("STARTER");
+  const [statMinutes, setStatMinutes] = useState(90);
+  const [statGoals, setStatGoals] = useState(0);
+  const [statAssists, setStatAssists] = useState(0);
+  const [statCleanSheet, setStatCleanSheet] = useState(false);
+  const [statYellows, setStatYellows] = useState(0);
+  const [statReds, setStatReds] = useState(0);
+  const [statSinBins, setStatSinBins] = useState(0);
+  const [statMotm, setStatMotm] = useState(false);
+  const [newOpponent, setNewOpponent] = useState("");
+  const [newDate, setNewDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [newTeamGoals, setNewTeamGoals] = useState(1);
+  const [newOppGoals, setNewOppGoals] = useState(0);
+  const [statFeedback, setStatFeedback] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [isSavingStat, startSavingStat] = useTransition();
+
+  const loadExistingIntoForm = (fixId: string, memId: string) => {
+    const existing = appearances.find(
+      (a) => a.fixtureId === fixId && a.squadMemberId === memId
+    );
+    if (existing) {
+      setStatAppType(existing.appearanceType);
+      setStatMinutes(existing.minutesPlayed);
+      setStatGoals(existing.goals);
+      setStatAssists(existing.assists);
+      setStatCleanSheet(existing.cleanSheet);
+      setStatYellows(existing.yellowCards);
+      setStatReds(existing.redCards);
+      setStatSinBins(existing.sinBins);
+      setStatMotm(existing.isMotm);
+    } else {
+      setStatAppType("STARTER");
+      setStatMinutes(90);
+      setStatGoals(0);
+      setStatAssists(0);
+      setStatCleanSheet(false);
+      setStatYellows(0);
+      setStatReds(0);
+      setStatSinBins(0);
+      setStatMotm(false);
+    }
+  };
+
+  const openLogModal = (preselectMemberId?: string) => {
+    const fixId = fixtures[0]?.id ?? "__NEW__";
+    const memId = preselectMemberId ?? squad[0]?.id ?? "";
+    setStatFixtureId(fixId);
+    setStatMemberId(memId);
+    setStatFeedback(null);
+    loadExistingIntoForm(fixId, memId);
+    setLogOpen(true);
+  };
+
+  const handleSaveStat = (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatFeedback(null);
+    startSavingStat(async () => {
+      const res = await upsertPlayerMatchStatAction({
+        teamId,
+        teamSlug,
+        fixtureId: statFixtureId,
+        squadMemberId: statMemberId,
+        appearanceType: statAppType,
+        minutesPlayed: statMinutes,
+        goals: statGoals,
+        assists: statAssists,
+        cleanSheet: statCleanSheet,
+        yellowCards: statYellows,
+        redCards: statReds,
+        sinBins: statSinBins,
+        isMotm: statMotm,
+        newMatch:
+          statFixtureId === "__NEW__"
+            ? {
+                opponent: newOpponent,
+                kickoffDate: newDate,
+                teamGoals: newTeamGoals,
+                opponentGoals: newOppGoals,
+              }
+            : undefined,
+      });
+      if (res.error) {
+        setStatFeedback({ kind: "err", text: res.error });
+      } else {
+        setLogOpen(false);
+      }
+    });
+  };
 
   const filteredFixtures = useMemo(() => {
     return fixtures
@@ -390,25 +497,38 @@ export function StatsHubClient({
             </select>
           </div>
 
-          {/* Position Group Pills (Rule #2!) */}
-          <div className="flex flex-wrap items-center gap-1">
-            {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((grp) => (
+          {/* Position Group Pills (Rule #2!) + Log Stats */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((grp) => (
+                <button
+                  key={grp}
+                  type="button"
+                  onClick={() => {
+                    setPosGroupFilter(grp);
+                    setSlotFilter("ALL");
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    posGroupFilter === grp
+                      ? "bg-team-accent text-team-ink"
+                      : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                  }`}
+                >
+                  {grp === "ALL" ? "All Pos" : grp}
+                </button>
+              ))}
+            </div>
+
+            {canManage && squad.length > 0 && (
               <button
-                key={grp}
                 type="button"
-                onClick={() => {
-                  setPosGroupFilter(grp);
-                  setSlotFilter("ALL");
-                }}
-                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                  posGroupFilter === grp
-                    ? "bg-team-accent text-team-ink"
-                    : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
-                }`}
+                onClick={() => openLogModal()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500"
               >
-                {grp === "ALL" ? "All Pos" : grp}
+                <Plus className="h-3.5 w-3.5" />
+                Log Stats
               </button>
-            ))}
+            )}
           </div>
         </div>
       </div>
@@ -790,6 +910,270 @@ export function StatsHubClient({
           </table>
         </div>
       </div>
+
+      {/* Mobile-friendly Log / Edit Player Stats Modal */}
+      {logOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-slate-800 bg-slate-950 p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Log Player Match Stats
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Create or update goals, assists, appearances &amp; clean sheets
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogOpen(false)}
+                className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-white"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {statFeedback?.kind === "err" && (
+              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {statFeedback.text}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveStat} className="mt-4 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Player
+                  </label>
+                  <select
+                    value={statMemberId}
+                    onChange={(e) => {
+                      const nextMem = e.target.value;
+                      setStatMemberId(nextMem);
+                      if (statFixtureId !== "__NEW__") {
+                        loadExistingIntoForm(statFixtureId, nextMem);
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {squad.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.shirtNumber ? `#${m.shirtNumber} ` : ""}
+                        {m.displayName} ({m.preferredSlot})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Match
+                  </label>
+                  <select
+                    value={statFixtureId}
+                    onChange={(e) => {
+                      const nextFix = e.target.value;
+                      setStatFixtureId(nextFix);
+                      if (nextFix !== "__NEW__") {
+                        loadExistingIntoForm(nextFix, statMemberId);
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {fixtures.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        vs {f.opponent} ({f.teamGoals}-{f.opponentGoals})
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ Log New Match Result</option>
+                  </select>
+                </div>
+              </div>
+
+              {statFixtureId === "__NEW__" && (
+                <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        Opponent *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newOpponent}
+                        onChange={(e) => setNewOpponent(e.target.value)}
+                        placeholder="e.g. Red Lion FC"
+                        className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        Match Date
+                      </label>
+                      <input
+                        type="date"
+                        value={newDate}
+                        onChange={(e) => setNewDate(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        Our Goals
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newTeamGoals}
+                        onChange={(e) =>
+                          setNewTeamGoals(Math.max(0, Number(e.target.value)))
+                        }
+                        className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        Their Goals
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newOppGoals}
+                        onChange={(e) =>
+                          setNewOppGoals(Math.max(0, Number(e.target.value)))
+                        }
+                        className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Appearance
+                  </label>
+                  <select
+                    value={statAppType}
+                    onChange={(e) =>
+                      setStatAppType(e.target.value as AppearanceType)
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    <option value="STARTER">Starter</option>
+                    <option value="SUB_PLAYED">Sub (Played)</option>
+                    <option value="UNUSED_SUB">Unused Sub</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Minutes
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={150}
+                    value={statMinutes}
+                    onChange={(e) =>
+                      setStatMinutes(Math.max(0, Number(e.target.value)))
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {(
+                  [
+                    ["Goals", statGoals, setStatGoals],
+                    ["Assists", statAssists, setStatAssists],
+                    ["Yellows", statYellows, setStatYellows],
+                    ["Sin Bins", statSinBins, setStatSinBins],
+                    ["Reds", statReds, setStatReds],
+                  ] as const
+                ).map(([label, val, setter]) => (
+                  <div
+                    key={label}
+                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
+                  >
+                    <div className="text-[11px] font-semibold text-slate-400">
+                      {label}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setter(Math.max(0, val - 1))}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-sm font-bold text-slate-300 hover:bg-slate-800"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        value={val}
+                        onChange={(e) =>
+                          setter(Math.max(0, Number(e.target.value)))
+                        }
+                        className="w-10 bg-transparent text-center text-sm font-black text-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setter(val + 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-sm font-bold text-slate-300 hover:bg-slate-800"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs font-semibold text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={statCleanSheet}
+                    onChange={(e) => setStatCleanSheet(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#3B82F6]"
+                  />
+                  Clean Sheet
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs font-semibold text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={statMotm}
+                    onChange={(e) => setStatMotm(e.target.checked)}
+                    className="h-4 w-4 rounded accent-amber-400"
+                  />
+                  Man of the Match
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setLogOpen(false)}
+                  className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingStat}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-60"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {isSavingStat ? "Saving…" : "Save Stats"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

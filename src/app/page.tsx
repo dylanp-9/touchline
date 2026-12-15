@@ -19,9 +19,17 @@ export default async function HomePage() {
   return (
     <div className="team-stadium-glow min-h-screen bg-ink-950">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <span className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-          Touchline
-        </span>
+        <Link href="/" className="flex items-center gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/touchline-logo.png"
+            alt="Touchline"
+            className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/15"
+          />
+          <span className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+            Touchline
+          </span>
+        </Link>
         <Link
           href="/login"
           className="press rounded-full px-4 py-2 text-sm font-semibold text-slate-300 hover:text-white"

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
+import { useFormStatus } from "react-dom";
 import {
   Check,
   HelpCircle,
@@ -41,6 +42,20 @@ export interface MatchdaySquadPerson {
   balancePence: number;
 }
 
+function SubmitRingerButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-500 disabled:cursor-wait disabled:opacity-60"
+    >
+      <UserPlus className="h-3.5 w-3.5" />
+      {pending ? "Adding…" : "Add Ringer \u201cIn\u201d"}
+    </button>
+  );
+}
+
 export function AvailabilityAndSelectionTab({
   teamId,
   teamSlug,
@@ -74,7 +89,23 @@ export function AvailabilityAndSelectionTab({
   canManage: boolean;
   canSeeDebtAlerts: boolean;
 }) {
-  const myPerson = players.find((p) => p.id === myMemberId) ?? null;
+  const [optimisticPlayers, setOptimisticRsvp] = useOptimistic(
+    players,
+    (
+      state,
+      update: { memberId: string; status: RsvpStatus; note?: string }
+    ) =>
+      state.map((p) =>
+        p.id === update.memberId
+          ? {
+              ...p,
+              rsvpStatus: update.status,
+              ...(update.note !== undefined ? { rsvpNote: update.note } : {}),
+            }
+          : p
+      )
+  );
+  const myPerson = optimisticPlayers.find((p) => p.id === myMemberId) ?? null;
   const [myNote, setMyNote] = useState(myPerson?.rsvpNote ?? "");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(players.filter((p) => p.isSelected).map((p) => p.id))
@@ -85,15 +116,46 @@ export function AvailabilityAndSelectionTab({
   const [copiedChase, setCopiedChase] = useState(false);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [pendingRsvpMemberId, setPendingRsvpMemberId] = useState<string | null>(
+    null
+  );
+  const [, startRsvpTransition] = useTransition();
 
-  const availableList = players.filter((p) => p.rsvpStatus === "AVAILABLE");
-  const maybeList = players.filter((p) => p.rsvpStatus === "MAYBE");
-  const outList = players.filter((p) => p.rsvpStatus === "UNAVAILABLE");
-  const unrepliedList = players.filter(
+  const handleRsvp = (
+    memberId: string,
+    status: RsvpStatus,
+    note?: string
+  ) => {
+    setPendingRsvpMemberId(memberId);
+    const fd = new FormData();
+    fd.set("teamId", teamId);
+    fd.set("teamSlug", teamSlug);
+    fd.set("fixtureId", fixtureId);
+    fd.set("squadMemberId", memberId);
+    fd.set("status", status);
+    if (note !== undefined) fd.set("note", note);
+    startRsvpTransition(async () => {
+      setOptimisticRsvp({ memberId, status, note });
+      try {
+        await submitRsvpAction(fd);
+      } finally {
+        setPendingRsvpMemberId((cur) => (cur === memberId ? null : cur));
+      }
+    });
+  };
+
+  const availableList = optimisticPlayers.filter(
+    (p) => p.rsvpStatus === "AVAILABLE"
+  );
+  const maybeList = optimisticPlayers.filter((p) => p.rsvpStatus === "MAYBE");
+  const outList = optimisticPlayers.filter(
+    (p) => p.rsvpStatus === "UNAVAILABLE"
+  );
+  const unrepliedList = optimisticPlayers.filter(
     (p) => p.memberType === "SQUAD" && p.rsvpStatus === null
   );
 
-  const visiblePlayers = players.filter((p) => {
+  const visiblePlayers = optimisticPlayers.filter((p) => {
     if (filterMode === "ALL") return true;
     if (filterMode === "UNREPLIED")
       return p.memberType === "SQUAD" && p.rsvpStatus === null;
@@ -198,29 +260,21 @@ export function AvailabilityAndSelectionTab({
                   ] as const
                 ).map(([st, lbl, activeCls]) => {
                   const active = myPerson.rsvpStatus === st;
+                  const isMyPending = pendingRsvpMemberId === myPerson.id;
                   return (
-                    <form key={st} action={submitRsvpAction}>
-                      <input type="hidden" name="teamId" value={teamId} />
-                      <input type="hidden" name="teamSlug" value={teamSlug} />
-                      <input type="hidden" name="fixtureId" value={fixtureId} />
-                      <input
-                        type="hidden"
-                        name="squadMemberId"
-                        value={myPerson.id}
-                      />
-                      <input type="hidden" name="status" value={st} />
-                      <input type="hidden" name="note" value={myNote} />
-                      <button
-                        type="submit"
-                        className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-                          active
-                            ? `${activeCls} ring-2 ring-white/40`
-                            : "border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    </form>
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={isMyPending}
+                      onClick={() => handleRsvp(myPerson.id, st, myNote)}
+                      className={`rounded-xl px-4 py-2 text-xs font-bold transition disabled:cursor-wait disabled:opacity-70 ${
+                        active
+                          ? `${activeCls} ring-2 ring-white/40`
+                          : "border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
                   );
                 })}
               </div>
@@ -234,7 +288,7 @@ export function AvailabilityAndSelectionTab({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              ["ALL", `All (${players.length})`],
+              ["ALL", `All (${optimisticPlayers.length})`],
               ["AVAILABLE", `In (${availableList.length})`],
               ["MAYBE", `Maybe (${maybeList.length})`],
               ["UNAVAILABLE", `Out (${outList.length})`],
@@ -363,13 +417,7 @@ export function AvailabilityAndSelectionTab({
             />
           </div>
 
-          <button
-            type="submit"
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-500"
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            Add Ringer &ldquo;In&rdquo;
-          </button>
+          <SubmitRingerButton />
         </form>
       )}
 
@@ -477,33 +525,22 @@ export function AvailabilityAndSelectionTab({
                     ] as const
                   ).map(([st, Icon, title, activeCls]) => {
                     const active = p.rsvpStatus === st;
+                    const isRowPending = pendingRsvpMemberId === p.id;
                     return (
-                      <form key={st} action={submitRsvpAction}>
-                        <input type="hidden" name="teamId" value={teamId} />
-                        <input type="hidden" name="teamSlug" value={teamSlug} />
-                        <input
-                          type="hidden"
-                          name="fixtureId"
-                          value={fixtureId}
-                        />
-                        <input
-                          type="hidden"
-                          name="squadMemberId"
-                          value={p.id}
-                        />
-                        <input type="hidden" name="status" value={st} />
-                        <button
-                          type="submit"
-                          title={`Mark ${p.displayName} ${title}`}
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs transition ${
-                            active
-                              ? activeCls
-                              : "border border-slate-800 bg-slate-950 text-slate-500 hover:text-slate-200"
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                        </button>
-                      </form>
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={isRowPending}
+                        onClick={() => handleRsvp(p.id, st)}
+                        title={`Mark ${p.displayName} ${title}`}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs transition disabled:cursor-wait disabled:opacity-60 ${
+                          active
+                            ? activeCls
+                            : "border border-slate-800 bg-slate-950 text-slate-500 hover:text-slate-200"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </button>
                     );
                   })}
                 </div>

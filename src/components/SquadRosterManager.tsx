@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   UserPlus,
@@ -144,11 +144,57 @@ export function SquadRosterManager({
     });
   };
 
-  const pendingMembers = members.filter(
+  const [optimisticMembers, setOptimisticClaim] = useOptimistic(
+    members,
+    (
+      state,
+      update: { memberId: string; decision: "approve" | "reject" }
+    ) =>
+      state.map((m) =>
+        m.id === update.memberId
+          ? update.decision === "approve"
+            ? { ...m, claimStatus: "APPROVED" as ClaimStatus }
+            : {
+                ...m,
+                userId: null,
+                claimStatus: "UNCLAIMED" as ClaimStatus,
+                claimedByName: null,
+                claimedByEmail: null,
+              }
+          : m
+      )
+  );
+  const [pendingClaimId, setPendingClaimId] = useState<string | null>(null);
+  const [, startClaimTransition] = useTransition();
+
+  const handleClaimDecision = (
+    memberId: string,
+    decision: "approve" | "reject"
+  ) => {
+    setPendingClaimId(memberId);
+    const fd = new FormData();
+    fd.set("teamId", teamId);
+    fd.set("teamSlug", teamSlug);
+    fd.set("memberId", memberId);
+    startClaimTransition(async () => {
+      setOptimisticClaim({ memberId, decision });
+      try {
+        if (decision === "approve") {
+          await approveSquadClaimAction(fd);
+        } else {
+          await rejectSquadClaimAction(fd);
+        }
+      } finally {
+        setPendingClaimId((cur) => (cur === memberId ? null : cur));
+      }
+    });
+  };
+
+  const pendingMembers = optimisticMembers.filter(
     (m) => m.userId !== null && m.claimStatus === "PENDING"
   );
 
-  const filteredMembers = members.filter((m) => {
+  const filteredMembers = optimisticMembers.filter((m) => {
     if (filterTab === "ALL") return true;
     if (filterTab === "GUEST") return m.memberType === "GUEST";
     if (filterTab === "PENDING")
@@ -201,30 +247,24 @@ export function SquadRosterManager({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <form action={approveSquadClaimAction}>
-                    <input type="hidden" name="teamId" value={teamId} />
-                    <input type="hidden" name="teamSlug" value={teamSlug} />
-                    <input type="hidden" name="memberId" value={pm.id} />
-                    <button
-                      type="submit"
-                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Approve
-                    </button>
-                  </form>
-                  <form action={rejectSquadClaimAction}>
-                    <input type="hidden" name="teamId" value={teamId} />
-                    <input type="hidden" name="teamSlug" value={teamSlug} />
-                    <input type="hidden" name="memberId" value={pm.id} />
-                    <button
-                      type="submit"
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Reject
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    disabled={pendingClaimId === pm.id}
+                    onClick={() => handleClaimDecision(pm.id, "approve")}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {pendingClaimId === pm.id ? "Working…" : "Approve"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pendingClaimId === pm.id}
+                    onClick={() => handleClaimDecision(pm.id, "reject")}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Reject
+                  </button>
                 </div>
               </div>
             ))}
@@ -652,46 +692,30 @@ export function SquadRosterManager({
                       member.userId &&
                       member.claimStatus === "PENDING" && (
                         <>
-                          <form action={approveSquadClaimAction}>
-                            <input type="hidden" name="teamId" value={teamId} />
-                            <input
-                              type="hidden"
-                              name="teamSlug"
-                              value={teamSlug}
-                            />
-                            <input
-                              type="hidden"
-                              name="memberId"
-                              value={member.id}
-                            />
-                            <button
-                              type="submit"
-                              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Approve
-                            </button>
-                          </form>
-                          <form action={rejectSquadClaimAction}>
-                            <input type="hidden" name="teamId" value={teamId} />
-                            <input
-                              type="hidden"
-                              name="teamSlug"
-                              value={teamSlug}
-                            />
-                            <input
-                              type="hidden"
-                              name="memberId"
-                              value={member.id}
-                            />
-                            <button
-                              type="submit"
-                              className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              Reject
-                            </button>
-                          </form>
+                          <button
+                            type="button"
+                            disabled={pendingClaimId === member.id}
+                            onClick={() =>
+                              handleClaimDecision(member.id, "approve")
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {pendingClaimId === member.id
+                              ? "Working…"
+                              : "Approve"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pendingClaimId === member.id}
+                            onClick={() =>
+                              handleClaimDecision(member.id, "reject")
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Reject
+                          </button>
                         </>
                       )}
 
