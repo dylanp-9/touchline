@@ -15,6 +15,7 @@ import { logoutAction } from "@/app/actions/auth-clubs";
 import { MATCH_FORMATS } from "@/lib/formats";
 import { buildTeamThemeStyle } from "@/lib/theme";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import type { KitPattern, MatchFormat } from "@prisma/client";
 
 export interface NavTeamSummary {
@@ -140,43 +141,15 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-            {activeTeam && (
-              <>
-                <Link
-                  href={`${base}/league`}
-                  title="League"
-                  aria-label="League"
-                  className={`press inline-flex h-9 w-9 items-center justify-center rounded-full transition md:hidden ${
-                    activeTab === "league"
-                      ? "bg-team-accent text-team-ink"
-                      : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
-                  }`}
-                >
-                  <Trophy className="h-4 w-4" />
-                </Link>
-                <Link
-                  href={`${base}/settings`}
-                  title="Team settings"
-                  aria-label="Team settings"
-                  className={`press inline-flex h-9 w-9 items-center justify-center rounded-full transition md:hidden ${
-                    activeTab === "settings"
-                      ? "bg-team-accent text-team-ink"
-                      : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
-                  }`}
-                >
-                  <Settings className="h-4 w-4" />
-                </Link>
-              </>
-            )}
+          <div className="hidden shrink-0 items-center gap-1.5 md:flex">
             <Link
               href="/teams/new"
               title="New team"
               aria-label="New team"
-              className="press inline-flex h-8 w-8 items-center justify-center gap-1 rounded-full bg-white/[0.06] text-xs font-semibold text-slate-200 hover:bg-white/10 sm:w-auto sm:px-2.5"
+              className="press inline-flex h-8 items-center justify-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New team</span>
+              <span>New team</span>
             </Link>
             <Link
               href="/account"
@@ -237,26 +210,12 @@ export function AppShell({
 
       {/* Mobile bottom tab bar */}
       {activeTeam && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-          <div className="mx-auto grid max-w-md grid-cols-5">
-            {primaryTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isCurr = activeTab === tab.key;
-              return (
-                <Link
-                  key={tab.key}
-                  href={tab.href}
-                  className={`press flex min-h-[52px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold uppercase tracking-wide ${
-                    isCurr ? "text-team-text" : "text-slate-500"
-                  }`}
-                >
-                  <Icon className="h-5 w-5" strokeWidth={isCurr ? 2.4 : 1.8} />
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
+        <MobileBottomNav
+          base={base}
+          activeTab={activeTab}
+          userName={user.name}
+          logoutAction={logoutAction}
+        />
       )}
     </div>
   );
