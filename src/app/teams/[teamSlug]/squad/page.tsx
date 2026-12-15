@@ -5,7 +5,6 @@ import { getUserAccessibleTeams } from "@/lib/queries";
 import { getUserTeamAccess } from "@/lib/permissions";
 import { AppShell } from "@/components/AppShell";
 import { MATCH_FORMATS } from "@/lib/formats";
-import { computeLedgerBalances } from "@/lib/money";
 import { InviteShareCard } from "@/components/InviteShareCard";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
@@ -38,14 +37,6 @@ export default async function TeamSquadPage({
           },
         },
       },
-      ledgerEntries: {
-        select: {
-          squadMemberId: true,
-          kind: true,
-          status: true,
-          amountPence: true,
-        },
-      },
       seasons: {
         where: { isActive: true },
         include: {
@@ -61,7 +52,23 @@ export default async function TeamSquadPage({
     notFound();
   }
 
-  const access = await getUserTeamAccess(user.id, team.id);
+  const [access, navTeams, ledgerGroups] = await Promise.all([
+    getUserTeamAccess(user.id, team.id),
+    getUserAccessibleTeams(user.id),
+    prisma.ledgerEntry.groupBy({
+      by: ["squadMemberId", "kind"],
+      where: {
+        teamId: team.id,
+        squadMemberId: { not: null },
+        status: "POSTED",
+        kind: { in: ["CHARGE", "PAYMENT"] },
+      },
+      _sum: {
+        amountPence: true,
+      },
+    }),
+  ]);
+
   if (!access) {
     redirect("/dashboard");
   }
@@ -69,13 +76,22 @@ export default async function TeamSquadPage({
     redirect(`/teams/${team.slug}?claimed=pending`);
   }
 
-  const navTeams = await getUserAccessibleTeams(user.id);
   const fmt = MATCH_FORMATS[team.format];
-  const ledger = computeLedgerBalances(team.ledgerEntries);
+  const playerBalancesPence = new Map<string, number>();
+  for (const row of ledgerGroups) {
+    if (!row.squadMemberId) continue;
+    const sum = Math.trunc(row._sum.amountPence ?? 0);
+    const prev = playerBalancesPence.get(row.squadMemberId) ?? 0;
+    if (row.kind === "CHARGE") {
+      playerBalancesPence.set(row.squadMemberId, prev - sum);
+    } else if (row.kind === "PAYMENT") {
+      playerBalancesPence.set(row.squadMemberId, prev + sum);
+    }
+  }
   const activeSeason = team.seasons[0] ?? null;
 
   const memberRows: SquadMemberRow[] = team.squad.map((m) => {
-    const rawBal = ledger.playerBalancesPence.get(m.id) ?? 0;
+    const rawBal = playerBalancesPence.get(m.id) ?? 0;
     const canSeeFullBal =
       access.isManager || access.isTreasurer || m.userId === user.id;
     return {

@@ -12,7 +12,14 @@ export async function getUserAccessibleTeams(
         { squad: { some: { userId } } },
       ],
     },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      format: true,
+      primaryKitHex: true,
+      secondaryKitHex: true,
+      kitPattern: true,
       club: { select: { name: true } },
     },
     orderBy: { createdAt: "asc" },
@@ -26,7 +33,7 @@ export async function getUserAccessibleTeams(
     primaryKitHex: t.primaryKitHex,
     secondaryKitHex: t.secondaryKitHex,
     kitPattern: t.kitPattern,
-    badgeDataUrl: t.badgeDataUrl,
+    badgeDataUrl: null,
     clubName: t.club.name,
   }));
 }

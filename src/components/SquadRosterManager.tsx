@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useOptimistic, useState, useTransition } from "react";
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import {
   UserPlus,
@@ -27,6 +33,7 @@ import {
   updateSquadMemberAction,
 } from "@/app/actions/squad";
 import { generatePlayerPasswordResetLinkAction } from "@/app/actions/password-reset";
+import { derivePositionGroup } from "@/lib/formats";
 import { formatPence, formatPlayerBalance } from "@/lib/money";
 import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
@@ -108,10 +115,23 @@ export function SquadRosterManager({
   canEditFinances: boolean;
   currentUserId: string;
 }) {
-  const [addState, addAction, isAdding] = useActionState(
-    addSquadMemberAction,
-    null
-  );
+  const [localMembers, setLocalMembers] = useState<SquadMemberRow[]>(members);
+  useEffect(() => {
+    setLocalMembers((prev) => {
+      const pendingOptimistic = prev.filter((m) => m.id.startsWith("temp-"));
+      return pendingOptimistic.length > 0
+        ? [...members, ...pendingOptimistic]
+        : members;
+    });
+  }, [members]);
+
+  const [addFeedback, setAddFeedback] = useState<{
+    error?: string;
+    success?: string;
+  } | null>(null);
+  const [pendingAddCount, setPendingAddCount] = useState(0);
+  const isAdding = pendingAddCount > 0;
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [addMode, setAddMode] = useState<MemberType>("SQUAD");
   const [filterTab, setFilterTab] = useState<
     "ALL" | "GK" | "DEF" | "MID" | "FWD" | "GUEST" | "UNCLAIMED" | "PENDING"
@@ -144,8 +164,115 @@ export function SquadRosterManager({
     });
   };
 
+  const handleAddSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+
+    const displayName = String(formData.get("displayName") ?? "").trim();
+    if (!displayName) return;
+
+    const memberType = (String(formData.get("memberType") ?? "SQUAD") ||
+      "SQUAD") as MemberType;
+    const nicknameRaw = String(formData.get("nickname") ?? "").trim();
+    const nickname = nicknameRaw || null;
+    const rawShirt = String(formData.get("shirtNumber") ?? "").trim();
+    const parsedShirt = rawShirt ? parseInt(rawShirt, 10) : null;
+    const shirtNumber = Number.isNaN(parsedShirt ?? NaN) ? null : parsedShirt;
+    const preferredSlot =
+      String(formData.get("preferredSlot") ?? "CM").trim() || "CM";
+    const preferredGroup = derivePositionGroup(preferredSlot);
+    const isTreasurer = formData.get("isTreasurer") === "on";
+    const isFineMaster = formData.get("isFineMaster") === "on";
+    const isCoManager = formData.get("isCoManager") === "on";
+    const role: SquadRole = isCoManager
+      ? "MANAGER"
+      : isTreasurer
+      ? "TREASURER"
+      : isFineMaster
+      ? "FINE_MASTER"
+      : "PLAYER";
+    const defaultExemption: FeeExemptionType =
+      memberType === "GUEST" ? "GUEST_RATE" : "STANDARD";
+    const feeExemptionType = (String(
+      formData.get("feeExemptionType") ?? defaultExemption
+    ) || defaultExemption) as FeeExemptionType;
+
+    const seasonSubTierId =
+      memberType === "SQUAD"
+        ? String(formData.get("seasonSubTierId") ?? "").trim() || null
+        : null;
+    const matchedTier = seasonSubTierId
+      ? subTiers.find((t) => t.id === seasonSubTierId) ?? null
+      : null;
+    const postSeasonSubNow =
+      memberType === "SQUAD" && formData.get("postSeasonSubNow") === "on";
+    const optimisticBalance =
+      postSeasonSubNow && matchedTier && matchedTier.amountPence > 0
+        ? -matchedTier.amountPence
+        : 0;
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticRow: SquadMemberRow = {
+      id: tempId,
+      userId: null,
+      claimStatus: "UNCLAIMED",
+      claimedByName: null,
+      claimedByEmail: null,
+      displayName,
+      nickname,
+      email: null,
+      phone: null,
+      shirtNumber,
+      preferredGroup,
+      preferredSlot,
+      role,
+      isTreasurer,
+      isFineMaster,
+      memberType,
+      feeExemptionType,
+      seasonSubTierId: matchedTier?.id ?? null,
+      seasonSubTierName: matchedTier?.name ?? null,
+      seasonSubTierAmountPence: matchedTier?.amountPence ?? null,
+      balancePence: optimisticBalance,
+    };
+
+    // Reset & refocus immediately so back-to-back entries never stall
+    form.reset();
+    nameInputRef.current?.focus();
+
+    setAddFeedback(null);
+    setLocalMembers((prev) => [...prev, optimisticRow]);
+    setPendingAddCount((c) => c + 1);
+
+    try {
+      const res = await addSquadMemberAction(null, formData);
+      if (res.error) {
+        setLocalMembers((prev) => prev.filter((m) => m.id !== tempId));
+        setAddFeedback({ error: res.error });
+      } else if (res.player) {
+        const createdPlayer = res.player;
+        setLocalMembers((prev) => {
+          const alreadyExists = prev.some((m) => m.id === createdPlayer.id);
+          if (alreadyExists) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) => (m.id === tempId ? createdPlayer : m));
+        });
+        setAddFeedback({ success: res.success });
+      } else {
+        setLocalMembers((prev) => prev.filter((m) => m.id !== tempId));
+      }
+    } catch {
+      setLocalMembers((prev) => prev.filter((m) => m.id !== tempId));
+      setAddFeedback({ error: "Failed to add player. Please try again." });
+    } finally {
+      setPendingAddCount((c) => Math.max(0, c - 1));
+    }
+  };
+
   const [optimisticMembers, setOptimisticClaim] = useOptimistic(
-    members,
+    localMembers,
     (
       state,
       update: { memberId: string; decision: "approve" | "reject" }
@@ -311,18 +438,18 @@ export function SquadRosterManager({
             </div>
           </div>
 
-          {addState?.error && (
+          {addFeedback?.error && (
             <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-              {addState.error}
+              {addFeedback.error}
             </div>
           )}
-          {addState?.success && (
+          {addFeedback?.success && (
             <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
-              {addState.success}
+              {addFeedback.success}
             </div>
           )}
 
-          <form action={addAction} className="mt-5 space-y-4">
+          <form onSubmit={handleAddSubmit} className="mt-5 space-y-4">
             <input type="hidden" name="teamId" value={teamId} />
             <input type="hidden" name="teamSlug" value={teamSlug} />
             <input type="hidden" name="memberType" value={addMode} />
@@ -333,6 +460,7 @@ export function SquadRosterManager({
                   {addMode === "GUEST" ? "Guest / Ringer Name" : "Player Name"}
                 </label>
                 <input
+                  ref={nameInputRef}
                   type="text"
                   name="displayName"
                   required
@@ -490,20 +618,22 @@ export function SquadRosterManager({
               </div>
             )}
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-3">
+              {isAdding && (
+                <span className="text-xs font-medium text-slate-400">
+                  Saving{pendingAddCount > 1 ? ` (${pendingAddCount})` : ""}…
+                </span>
+              )}
               <button
                 type="submit"
-                disabled={isAdding}
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold text-white transition disabled:opacity-60 ${
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold text-white transition ${
                   addMode === "GUEST"
                     ? "bg-amber-600 hover:bg-amber-500 text-white"
                     : "bg-team-accent text-team-ink hover:opacity-90"
                 }`}
               >
                 <UserPlus className="h-4 w-4" />
-                {isAdding
-                  ? "Adding..."
-                  : addMode === "GUEST"
+                {addMode === "GUEST"
                   ? "Add Unregistered Guest / Ringer"
                   : "Add Player to Squad Roster"}
               </button>
@@ -517,7 +647,7 @@ export function SquadRosterManager({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              ["ALL", `All (${members.length})`],
+              ["ALL", `All (${optimisticMembers.length})`],
               ...(pendingMembers.length > 0
                 ? [
                     [
@@ -533,7 +663,7 @@ export function SquadRosterManager({
               [
                 "UNCLAIMED",
                 `Unclaimed (${
-                  members.filter(
+                  optimisticMembers.filter(
                     (m) => m.memberType === "SQUAD" && m.userId === null
                   ).length
                 })`,
@@ -541,7 +671,8 @@ export function SquadRosterManager({
               [
                 "GUEST",
                 `Guests / Ringers (${
-                  members.filter((m) => m.memberType === "GUEST").length
+                  optimisticMembers.filter((m) => m.memberType === "GUEST")
+                    .length
                 })`,
               ],
             ] as const

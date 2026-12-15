@@ -22,26 +22,78 @@ import { generateClaimCode, generateInviteToken } from "@/lib/tokens";
 import type {
   FeeExemptionType,
   MemberType,
+  PositionGroup,
   SquadRole,
 } from "@prisma/client";
 
+export interface CreatedSquadMemberPayload {
+  id: string;
+  userId: string | null;
+  claimStatus: "UNCLAIMED" | "PENDING" | "APPROVED";
+  claimedByName: string | null;
+  claimedByEmail: string | null;
+  displayName: string;
+  nickname: string | null;
+  email: string | null;
+  phone: string | null;
+  shirtNumber: number | null;
+  preferredGroup: PositionGroup;
+  preferredSlot: string;
+  role: SquadRole;
+  isTreasurer: boolean;
+  isFineMaster: boolean;
+  memberType: MemberType;
+  feeExemptionType: FeeExemptionType;
+  seasonSubTierId: string | null;
+  seasonSubTierName: string | null;
+  seasonSubTierAmountPence: number | null;
+  balancePence: number;
+}
+
 export async function addSquadMemberAction(
-  _prevState: { error?: string; success?: string } | null,
+  _prevState: {
+    error?: string;
+    success?: string;
+    player?: CreatedSquadMemberPayload;
+  } | null,
   formData: FormData
-) {
+): Promise<{
+  error?: string;
+  success?: string;
+  player?: CreatedSquadMemberPayload;
+}> {
   const user = await requireUser();
   const teamId = String(formData.get("teamId") ?? "");
   const teamSlug = String(formData.get("teamSlug") ?? "");
-
-  const access = await getUserTeamAccess(user.id, teamId);
-  if (!access?.isManager) {
-    return { error: "Only team managers can add squad players or ringers." };
-  }
 
   const displayName = String(formData.get("displayName") ?? "").trim();
   if (!displayName) {
     return { error: "Player name is required." };
   }
+
+  const memberType = (String(formData.get("memberType") ?? "SQUAD") ||
+    "SQUAD") as MemberType;
+  const rawSubTierId =
+    memberType === "SQUAD"
+      ? String(formData.get("seasonSubTierId") ?? "").trim() || null
+      : null;
+
+  const [access, verifiedSubTier] = await Promise.all([
+    getUserTeamAccess(user.id, teamId),
+    rawSubTierId
+      ? verifySubTierBelongsToTeam(rawSubTierId, teamId)
+      : Promise.resolve(null),
+  ]);
+
+  if (!access?.isManager) {
+    return { error: "Only team managers can add squad players or ringers." };
+  }
+
+  if (rawSubTierId && !verifiedSubTier) {
+    return { error: "Selected signing-on tier does not belong to this team." };
+  }
+
+  const seasonSubTierId = verifiedSubTier ? verifiedSubTier.id : null;
   const nickname = normalizeNickname(formData.get("nickname"));
 
   const rawShirt = String(formData.get("shirtNumber") ?? "").trim();
@@ -49,8 +101,6 @@ export async function addSquadMemberAction(
   const preferredSlot =
     String(formData.get("preferredSlot") ?? "CM").trim() || "CM";
   const preferredGroup = derivePositionGroup(preferredSlot);
-  const memberType = (String(formData.get("memberType") ?? "SQUAD") ||
-    "SQUAD") as MemberType;
 
   const isTreasurer = formData.get("isTreasurer") === "on";
   const isFineMaster = formData.get("isFineMaster") === "on";
@@ -70,22 +120,12 @@ export async function addSquadMemberAction(
     formData.get("feeExemptionType") ?? defaultExemption
   ) || defaultExemption) as FeeExemptionType;
 
-  const rawSubTierId =
-    memberType === "SQUAD"
-      ? String(formData.get("seasonSubTierId") ?? "").trim() || null
-      : null;
-  let seasonSubTierId: string | null = null;
-  let verifiedSubTier: Awaited<ReturnType<typeof verifySubTierBelongsToTeam>> =
-    null;
-  if (rawSubTierId) {
-    verifiedSubTier = await verifySubTierBelongsToTeam(rawSubTierId, teamId);
-    if (!verifiedSubTier) {
-      return { error: "Selected signing-on tier does not belong to this team." };
-    }
-    seasonSubTierId = verifiedSubTier.id;
-  }
   const postSeasonSubNow =
     memberType === "SQUAD" && formData.get("postSeasonSubNow") === "on";
+  const shouldPostSeasonSub =
+    postSeasonSubNow &&
+    verifiedSubTier !== null &&
+    verifiedSubTier.amountPence > 0;
 
   const emailRaw = String(formData.get("email") ?? "").trim();
   const email = emailRaw ? normalizeEmail(emailRaw) : null;
@@ -109,33 +149,57 @@ export async function addSquadMemberAction(
       seasonSubTierId,
       claimCode: generateClaimCode(),
       claimStatus: "UNCLAIMED",
+      ...(shouldPostSeasonSub && verifiedSubTier
+        ? {
+            ledgerEntries: {
+              create: {
+                teamId,
+                seasonId: verifiedSubTier.seasonId,
+                kind: "CHARGE",
+                category: "SEASON_SUB",
+                status: "POSTED",
+                amountPence: verifiedSubTier.amountPence,
+                title: `Signing-On Sub (${verifiedSubTier.name})`,
+              },
+            },
+          }
+        : {}),
     },
   });
 
-  if (postSeasonSubNow && verifiedSubTier && verifiedSubTier.amountPence > 0) {
-    await prisma.ledgerEntry.create({
-      data: {
-        teamId,
-        squadMemberId: created.id,
-        seasonId: verifiedSubTier.seasonId,
-        kind: "CHARGE",
-        category: "SEASON_SUB",
-        status: "POSTED",
-        amountPence: verifiedSubTier.amountPence,
-        title: `Signing-On Sub (${verifiedSubTier.name})`,
-      },
-    });
-  }
-
-  revalidatePath(`/teams/${teamSlug}`);
   revalidatePath(`/teams/${teamSlug}/squad`);
-  revalidatePath("/dashboard");
 
   return {
     success:
       memberType === "GUEST"
         ? `Added guest ringer "${displayName}".`
         : `Added "${displayName}" to squad roster.`,
+    player: {
+      id: created.id,
+      userId: created.userId,
+      claimStatus: created.claimStatus,
+      claimedByName: null,
+      claimedByEmail: null,
+      displayName: created.displayName,
+      nickname: created.nickname,
+      email: created.email,
+      phone: created.phone,
+      shirtNumber: created.shirtNumber,
+      preferredGroup: created.preferredGroup,
+      preferredSlot: created.preferredSlot,
+      role: created.role,
+      isTreasurer: created.isTreasurer,
+      isFineMaster: created.isFineMaster,
+      memberType: created.memberType,
+      feeExemptionType: created.feeExemptionType,
+      seasonSubTierId: created.seasonSubTierId,
+      seasonSubTierName: verifiedSubTier?.name ?? null,
+      seasonSubTierAmountPence: verifiedSubTier?.amountPence ?? null,
+      balancePence:
+        shouldPostSeasonSub && verifiedSubTier
+          ? -verifiedSubTier.amountPence
+          : 0,
+    },
   };
 }
 
