@@ -59,13 +59,9 @@ export default async function DashboardPage() {
     <AppShell user={user} teams={navTeams}>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">
+          <h1 className="font-display text-3xl font-bold uppercase leading-none text-white sm:text-4xl">
             Welcome back, {user.name.split(" ")[0]}
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Manage your clubs and switch seamlessly between 11-a-side, 7-a-side,
-            and 5-a-side squads.
-          </p>
         </div>
 
         <Link

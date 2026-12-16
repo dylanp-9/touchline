@@ -92,7 +92,7 @@ export default async function TeamOverviewPage({
         user={user}
         teams={navTeams}
       >
-        <div className="mx-auto max-w-lg rounded-lg border border-amber-500/30 bg-slate-900/90 p-6 text-center shadow-2xl sm:p-8">
+        <div className="mx-auto max-w-lg rounded-lg border border-amber-500/35 bg-[#111114] p-6 text-center shadow-2xl sm:p-8">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
             <Clock className="h-6 w-6" />
           </div>
@@ -109,7 +109,7 @@ export default async function TeamOverviewPage({
               {team.name}
             </span>
           </div>
-          <h1 className="mt-3 text-xl font-bold text-white">
+          <h1 className="mt-3 font-display text-2xl font-extrabold uppercase tracking-tight text-white">
             Claim Pending Manager Approval
           </h1>
           <p className="mt-2 text-sm text-slate-300">
@@ -126,7 +126,7 @@ export default async function TeamOverviewPage({
           </p>
           <Link
             href="/dashboard"
-            className="press mt-6 inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+            className="press mt-6 inline-flex items-center justify-center rounded-full border border-white/10 bg-white/[0.06] px-5 py-2.5 text-xs font-bold text-white hover:bg-white/10"
           >
             Back to Dashboard
           </Link>
@@ -277,38 +277,42 @@ export default async function TeamOverviewPage({
 
       {/* Next match hero */}
       {nextMatch ? (
-        <section className="kit-hero relative mt-5 overflow-hidden rounded-lg border border-white/[0.08] p-5 sm:p-7">
+        <section className="relative mt-5 overflow-hidden rounded-lg border border-white/[0.1] bg-[#0E0E11] p-5 sm:p-7">
+          <div
+            className="absolute inset-x-0 top-0 h-[2px] bg-[#EF4444]"
+            aria-hidden="true"
+          />
           <Link
             href={`/teams/${team.slug}/fixtures/${nextMatch.id}`}
             className="block"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-white/70">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-400">
               Next match · {nextMatch.competition.name}
             </p>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div className="min-w-0">
-                <p className="font-display text-sm font-semibold uppercase text-white/60">
+                <p className="font-display text-sm font-semibold uppercase tracking-widest text-zinc-500">
                   {nextMatch.venueType === "HOME" ? "vs" : "@"}
                 </p>
-                <h2 className="truncate font-display text-4xl font-extrabold uppercase leading-none text-white sm:text-5xl">
+                <h2 className="truncate font-display text-4xl font-extrabold uppercase leading-[0.95] tracking-tight text-white sm:text-6xl">
                   {nextMatch.opponent}
                 </h2>
               </div>
               <div className="shrink-0 text-right">
-                <p className="num text-5xl font-extrabold leading-none text-white">
+                <p className="num font-display text-5xl font-extrabold leading-none text-white sm:text-6xl">
                   {inCount}
                 </p>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-white/60">
+                <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
                   in
                 </p>
               </div>
             </div>
-            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80">
-              <span className="num text-base font-semibold">
+            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-300">
+              <span className="num text-base font-semibold text-white">
                 {fmtDate(nextMatch.kickoffAt)} · {fmtTime(nextMatch.kickoffAt)}
               </span>
               {(nextMatch.venueName || team.homeVenue) && (
-                <span className="inline-flex items-center gap-1 text-white/60">
+                <span className="inline-flex items-center gap-1 text-zinc-400">
                   <MapPin className="h-3.5 w-3.5" />
                   {nextMatch.venueName ??
                     (nextMatch.venueType === "HOME" ? team.homeVenue : "Away")}
@@ -357,17 +361,17 @@ export default async function TeamOverviewPage({
         </section>
       )}
 
-      {/* Later fixtures as plain rows */}
+      {/* Later fixtures as plain hairline rows */}
       {laterMatches.length > 0 && (
         <section className="mt-8">
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+          <h3 className="mb-1 border-b border-white/[0.08] pb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-500">
             Coming up
           </h3>
-          <ul className="divide-y divide-white/[0.06]">
+          <ul>
             {laterMatches.map((fix) => (
               <li
                 key={fix.id}
-                className="flex items-center justify-between gap-2 py-3"
+                className="flex items-center justify-between gap-2 border-b border-white/[0.08] py-3"
               >
                 <Link
                   href={`/teams/${team.slug}/fixtures/${fix.id}`}
@@ -413,30 +417,39 @@ export default async function TeamOverviewPage({
         </section>
       )}
 
-      {/* Stat tiles (managers / treasurers) */}
+      {/* Kitty / Owed hairline rows (managers / treasurers) */}
       {canSeeClubFinances && (
-        <section className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08]">
+        <section className="mt-8">
+          <h3 className="mb-1 border-b border-white/[0.08] pb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-500">
+            Money
+          </h3>
           <Link
             href={`/teams/${team.slug}/finances`}
-            className="bg-[#111114] p-4"
+            className="flex items-center justify-between gap-4 border-b border-white/[0.08] py-3.5 transition-colors hover:bg-white/[0.02]"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+            <span className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
               Kitty
-            </p>
-            <p className="num mt-1 text-3xl font-bold text-white">
-              {formatPence(ledger.teamCashInHandPence)}
-            </p>
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="num font-display text-2xl font-bold text-white">
+                {formatPence(ledger.teamCashInHandPence)}
+              </span>
+              <ChevronRight className="h-4 w-4 text-zinc-600" />
+            </span>
           </Link>
           <Link
             href={`/teams/${team.slug}/finances`}
-            className="bg-[#111114] p-4"
+            className="flex items-center justify-between gap-4 border-b border-white/[0.08] py-3.5 transition-colors hover:bg-white/[0.02]"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+            <span className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
               Owed to team
-            </p>
-            <p className="num mt-1 text-3xl font-bold text-red-500">
-              {formatPence(ledger.totalOwedBySquadPence)}
-            </p>
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="num font-display text-2xl font-bold text-[#EF4444]">
+                {formatPence(ledger.totalOwedBySquadPence)}
+              </span>
+              <ChevronRight className="h-4 w-4 text-zinc-600" />
+            </span>
           </Link>
         </section>
       )}

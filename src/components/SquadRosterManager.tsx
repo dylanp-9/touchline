@@ -372,12 +372,12 @@ export function SquadRosterManager({
         <button
           type="button"
           onClick={() => setShowInviteModal(true)}
-          className="press inline-flex items-center gap-1.5 rounded-xl border border-team-accent/40 bg-team-accent/15 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-team-accent/25"
+          className="press inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:border-white/[0.24]"
         >
           <Share2 className="h-3.5 w-3.5 text-team-text" />
           Invite / Claim Link
           {unclaimedCount > 0 && (
-            <span className="rounded-full bg-team-accent/30 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+            <span className="num rounded-full bg-team-accent/25 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
               {unclaimedCount}
             </span>
           )}
@@ -390,10 +390,10 @@ export function SquadRosterManager({
               setAddFeedback(null);
               setShowAddModal(true);
             }}
-            className="press inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-2 text-xs font-bold text-team-ink shadow transition hover:opacity-90"
+            className="press inline-flex items-center gap-1.5 rounded-full bg-team-accent px-4 py-2 text-xs font-bold text-team-ink transition hover:opacity-90"
           >
             <UserPlus className="h-3.5 w-3.5" />
-            + Add Player
+            Add Player
           </button>
         )}
       </div>
@@ -417,7 +417,7 @@ export function SquadRosterManager({
             {pendingMembers.map((pm) => (
               <div
                 key={pm.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-amber-500/25 bg-slate-950/80 p-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 rounded-md border border-amber-500/25 bg-[#050507] p-3.5 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
@@ -425,7 +425,7 @@ export function SquadRosterManager({
                       #{pm.shirtNumber ?? "—"}{" "}
                       {getPrimaryPlayerName(pm.displayName, pm.nickname)}
                     </span>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+                    <span className="rounded-sm bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-team-text">
                       {pm.preferredSlot}
                     </span>
                   </div>
@@ -443,7 +443,7 @@ export function SquadRosterManager({
                     type="button"
                     disabled={pendingClaimId === pm.id}
                     onClick={() => handleClaimDecision(pm.id, "approve")}
-                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
                   >
                     <Check className="h-3.5 w-3.5" />
                     {pendingClaimId === pm.id ? "Working…" : "Approve"}
@@ -452,7 +452,7 @@ export function SquadRosterManager({
                     type="button"
                     disabled={pendingClaimId === pm.id}
                     onClick={() => handleClaimDecision(pm.id, "reject")}
-                    className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
                   >
                     <X className="h-3.5 w-3.5" />
                     Reject
@@ -471,14 +471,14 @@ export function SquadRosterManager({
           onClick={() => setShowInviteModal(false)}
         >
           <div
-            className="relative w-full max-w-xl rounded-lg border border-slate-800 bg-ink-950 p-1 shadow-2xl"
+            className="relative w-full max-w-xl rounded-lg border border-white/[0.08] bg-[#050507] p-1 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setShowInviteModal(false)}
               aria-label="Close invite modal"
-              className="absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-slate-300 hover:text-white"
+              className="absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#111114] text-slate-300 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -508,13 +508,13 @@ export function SquadRosterManager({
               type="button"
               onClick={() => setShowAddModal(false)}
               aria-label="Close add player modal"
-              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-300 hover:text-white"
+              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-slate-300 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
             <div className="flex flex-col justify-between gap-3 pr-8 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-base font-bold text-white">
+                <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                   Pre-Add Squad Member or Guest Ringer
                 </h2>
                 <p className="text-xs text-slate-400">
@@ -523,11 +523,11 @@ export function SquadRosterManager({
                 </p>
               </div>
 
-              <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1 text-xs">
+              <div className="inline-flex rounded-md border border-white/[0.08] bg-[#050507] p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setAddMode("SQUAD")}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  className={`rounded-sm px-3 py-1.5 font-semibold transition ${
                     addMode === "SQUAD"
                       ? "bg-team-accent text-team-ink"
                       : "text-slate-400 hover:text-white"
@@ -538,7 +538,7 @@ export function SquadRosterManager({
                 <button
                   type="button"
                   onClick={() => setAddMode("GUEST")}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  className={`rounded-sm px-3 py-1.5 font-semibold transition ${
                     addMode === "GUEST"
                       ? "bg-amber-600 text-white"
                       : "text-slate-400 hover:text-white"
@@ -852,10 +852,10 @@ export function SquadRosterManager({
               key={key}
               type="button"
               onClick={() => setFilterTab(key)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-md px-3 py-1.5 text-xs font-bold tracking-tight transition ${
                 filterTab === key
-                  ? "bg-team-accent text-team-ink"
-                  : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-slate-700"
+                  ? "bg-white text-black"
+                  : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-white/[0.2]"
               }`}
             >
               {label}
@@ -864,7 +864,7 @@ export function SquadRosterManager({
         </div>
 
         <div
-          className="inline-flex shrink-0 items-center rounded-xl border border-white/[0.08] bg-[#111114] p-0.5 text-xs"
+          className="inline-flex shrink-0 items-center rounded-md border border-white/[0.08] bg-[#111114] p-0.5 text-xs"
           role="group"
           aria-label="Squad view mode"
         >
@@ -872,9 +872,9 @@ export function SquadRosterManager({
             type="button"
             onClick={() => setViewMode("compact")}
             aria-pressed={viewMode === "compact"}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+            className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 font-semibold transition ${
               viewMode === "compact"
-                ? "bg-team-accent text-team-ink"
+                ? "bg-white text-black"
                 : "text-slate-400 hover:text-white"
             }`}
           >
@@ -885,9 +885,9 @@ export function SquadRosterManager({
             type="button"
             onClick={() => setViewMode("detailed")}
             aria-pressed={viewMode === "detailed"}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+            className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 font-semibold transition ${
               viewMode === "detailed"
-                ? "bg-team-accent text-team-ink"
+                ? "bg-white text-black"
                 : "text-slate-400 hover:text-white"
             }`}
           >
@@ -898,7 +898,7 @@ export function SquadRosterManager({
       </div>
 
       {/* Squad Roster List */}
-      <div className={viewMode === "compact" ? "space-y-1.5" : "space-y-3"}>
+      <div className="border-t border-white/[0.08]">
         {filteredMembers.map((member) => {
           const bal = formatPlayerBalance(member.balancePence);
           const isEditing = editingId === member.id;
@@ -940,15 +940,11 @@ export function SquadRosterManager({
           return (
             <div
               key={member.id}
-              className={`rounded-lg border transition ${
+              className={`border-b border-white/[0.08] transition-colors ${
                 isCompact
-                  ? isUnclaimed
-                    ? "border-slate-800/70 bg-slate-900/55 px-3 py-1.5 hover:border-slate-700/80"
-                    : "border-white/[0.08] bg-[#111114] px-3 py-1.5 hover:border-slate-700/90"
-                  : isUnclaimed
-                  ? "border-slate-800/80 bg-slate-900/65 p-4 hover:border-slate-700/90"
-                  : "border-white/[0.08] bg-[#111114] p-4 hover:border-slate-700/90"
-              }`}
+                  ? "px-1 py-2.5 hover:bg-white/[0.02]"
+                  : "px-1 py-4 hover:bg-white/[0.02]"
+              } ${isUnclaimed ? "opacity-80" : ""}`}
             >
               {isCompact ? (
                 <>
@@ -997,7 +993,7 @@ export function SquadRosterManager({
                             aria-label="Claimed"
                           />
                         )}
-                        <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+                        <span className="shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                           {positionLabel}
                         </span>
                       </div>
@@ -1025,9 +1021,9 @@ export function SquadRosterManager({
                   </button>
 
                   {isExpanded && (
-                    <div className="mt-2 space-y-2.5 border-t border-slate-800/80 pt-2.5">
+                    <div className="mt-2 space-y-2.5 border-t border-white/[0.06] pt-2.5">
                       {statItems.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2 rounded-md border border-white/[0.08] bg-[#050507] px-3 py-2">
                           {statItems.map((st) => (
                             <div
                               key={st.label}
@@ -1045,49 +1041,45 @@ export function SquadRosterManager({
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                           {isMe && (
-                            <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
-                              You
-                            </span>
+                            <span className="font-bold text-white">You</span>
                           )}
                           {member.memberType === "GUEST" && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300 ring-1 ring-amber-500/30">
+                            <span className="inline-flex items-center gap-1 text-zinc-300">
                               <Sparkles className="h-3 w-3" />
                               Guest / Ringer
                             </span>
                           )}
                           {isPending && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                            <span className="inline-flex items-center gap-1 text-[#EF4444]">
                               <Clock className="h-3 w-3" />
                               Pending Approval
                             </span>
                           )}
                           {member.role === "MANAGER" && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
+                            <span className="inline-flex items-center gap-1 text-zinc-200">
                               <ShieldCheck className="h-3 w-3" />
                               Manager
                             </span>
                           )}
                           {(member.isTreasurer ||
                             member.role === "TREASURER") && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
+                            <span className="inline-flex items-center gap-1 text-emerald-400">
                               <Coins className="h-3 w-3" />
                               Treasurer
                             </span>
                           )}
                           {(member.isFineMaster ||
                             member.role === "FINE_MASTER") && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-300">
+                            <span className="inline-flex items-center gap-1 text-zinc-200">
                               <Gavel className="h-3 w-3" />
                               Fine Master
                             </span>
                           )}
-                          <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
-                            {EXEMPTION_LABELS[member.feeExemptionType]}
-                          </span>
+                          <span>{EXEMPTION_LABELS[member.feeExemptionType]}</span>
                           {member.seasonSubTierName && (
-                            <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
+                            <span>
                               Sub: {member.seasonSubTierName} (
                               {formatPence(
                                 member.seasonSubTierAmountPence ?? 0
@@ -1106,7 +1098,7 @@ export function SquadRosterManager({
                                 onClick={() =>
                                   handleClaimDecision(member.id, "approve")
                                 }
-                                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 {pendingClaimId === member.id
@@ -1119,7 +1111,7 @@ export function SquadRosterManager({
                                 onClick={() =>
                                   handleClaimDecision(member.id, "reject")
                                 }
-                                className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
                               >
                                 <X className="h-3.5 w-3.5" />
                                 Reject
@@ -1132,7 +1124,7 @@ export function SquadRosterManager({
                               onClick={() =>
                                 setEditingId(isEditing ? null : member.id)
                               }
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1 text-xs font-semibold text-slate-200 transition hover:border-white/[0.24]"
                             >
                               {isEditing ? (
                                 <>
@@ -1192,22 +1184,22 @@ export function SquadRosterManager({
                           />
                         )}
                         {isMe && (
-                          <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-300">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-white">
                             You
                           </span>
                         )}
-                        <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-team-text">
+                        <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                           {positionLabel}
                         </span>
 
                         {member.memberType === "GUEST" && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                             <Sparkles className="h-3 w-3" />
                             Guest / Ringer
                           </span>
                         )}
                         {isPending && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/35">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-[#EF4444]">
                             <Clock className="h-3 w-3" />
                             Pending Approval
                           </span>
@@ -1215,34 +1207,32 @@ export function SquadRosterManager({
                       </div>
 
                       {/* Delegated Role & Fee Rule Chips */}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                         {member.role === "MANAGER" && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
+                          <span className="inline-flex items-center gap-1 text-zinc-200">
                             <ShieldCheck className="h-3 w-3" />
                             Manager
                           </span>
                         )}
                         {(member.isTreasurer ||
                           member.role === "TREASURER") && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
+                          <span className="inline-flex items-center gap-1 text-emerald-400">
                             <Coins className="h-3 w-3" />
                             Treasurer
                           </span>
                         )}
                         {(member.isFineMaster ||
                           member.role === "FINE_MASTER") && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-300">
+                          <span className="inline-flex items-center gap-1 text-zinc-200">
                             <Gavel className="h-3 w-3" />
                             Fine Master
                           </span>
                         )}
 
-                        <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
-                          {EXEMPTION_LABELS[member.feeExemptionType]}
-                        </span>
+                        <span>{EXEMPTION_LABELS[member.feeExemptionType]}</span>
 
                         {member.seasonSubTierName && (
-                          <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 text-slate-300">
+                          <span>
                             Sub: {member.seasonSubTierName} (
                             {formatPence(member.seasonSubTierAmountPence ?? 0)})
                           </span>
@@ -1250,7 +1240,7 @@ export function SquadRosterManager({
                       </div>
 
                       {statItems.length > 0 && (
-                        <div className="mt-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1">
+                        <div className="mt-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-white/[0.08] bg-[#050507] px-2.5 py-1">
                           {statItems.map((st) => (
                             <span
                               key={st.label}
@@ -1270,10 +1260,10 @@ export function SquadRosterManager({
                   </div>
 
                   {/* Right: Outstanding Balance visible to all squad members + Edit Trigger for Managers/Treasurers */}
-                  <div className="flex items-center justify-between gap-4 border-t border-slate-800/80 pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
+                  <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
                     <div className="text-left lg:text-right">
                       <div
-                        className={`text-sm font-extrabold ${
+                        className={`num text-sm font-extrabold ${
                           bal.state === "CREDIT"
                             ? "text-emerald-400"
                             : bal.state === "OWES"
@@ -1324,7 +1314,7 @@ export function SquadRosterManager({
                           onClick={() =>
                             setEditingId(isEditing ? null : member.id)
                           }
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-white/[0.24]"
                         >
                           {isEditing ? (
                             <>

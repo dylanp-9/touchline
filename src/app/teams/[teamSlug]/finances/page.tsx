@@ -237,10 +237,10 @@ export default async function TeamFinancesPage({
           size="md"
         />
         <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-team-text">
-            {team.club.name} • {fmt.label}
+          <div className="text-[11px] font-semibold uppercase tracking-widest text-team-text">
+            {team.club.name} · {fmt.label}
           </div>
-          <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
+          <h1 className="mt-0.5 font-display text-3xl font-bold uppercase leading-none text-white sm:text-4xl">
             Finances
           </h1>
         </div>

@@ -533,7 +533,7 @@ export function LeagueHubClient({
           <select
             value={activeComp.id}
             onChange={(e) => handleSelectComp(e.target.value)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm font-bold text-white"
+            className="rounded-md border border-white/[0.12] bg-[#050507] px-3.5 py-2 text-sm font-bold text-white"
           >
             {competitions.map((c) => (
               <option key={c.id} value={c.id}>
@@ -561,21 +561,21 @@ export function LeagueHubClient({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {activeComp.source.autoSyncEnabled && (
-            <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-emerald-400">
               Auto-Sync: Every {activeComp.source.syncIntervalHours}h
             </span>
           )}
-          <span className="rounded-lg bg-team-accent/15 px-3 py-1 text-xs font-bold text-team-text">
-            {activeComp.standings.length} teams •{" "}
+          <span className="num text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+            {activeComp.standings.length} teams ·{" "}
             {activeComp.divisionResults.length} results
           </span>
           {canManage && (
             <button
               type="button"
               onClick={() => setShowSyncStudio(true)}
-              className="press inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-1.5 text-xs font-bold text-team-ink shadow transition hover:opacity-90"
+              className="press inline-flex items-center gap-1.5 rounded-full bg-team-accent px-4 py-1.5 text-xs font-bold text-team-ink transition hover:opacity-90"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Sync & Import
@@ -586,21 +586,17 @@ export function LeagueHubClient({
 
       {/* Live League Standings Table */}
       <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-4 sm:px-5">
           <div>
-            <h2 className="text-base font-extrabold text-white">
+            <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
               {activeComp.name} — Live Division Standings
             </h2>
-            <p className="text-xs text-slate-400">
-              Powered by automated URL/iCal sync, 1-click Browser Bookmarklet,
-              Partner Webhook API, or Smart Paste
-            </p>
           </div>
           {activeComp.standings.length > 0 && (
             <button
               type="button"
               onClick={() => setShowFullTableMobile((prev) => !prev)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:bg-slate-700 sm:hidden"
+              className="rounded-md border border-white/[0.12] bg-[#050507] px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-white/[0.24] sm:hidden"
             >
               {showFullTableMobile ? "Compact View" : "Full Table"}
             </button>
@@ -621,11 +617,11 @@ export function LeagueHubClient({
         ) : (
           <div className="overflow-x-auto">
             <table
-              className={`w-full text-left text-xs ${
+              className={`num w-full text-left text-xs ${
                 showFullTableMobile ? "min-w-[640px]" : "sm:min-w-[640px]"
               }`}
             >
-              <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-white/[0.08] bg-[#050507] text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="w-10 px-3 py-3 sm:w-12 sm:px-4">Pos</th>
                   <th className="px-2 py-3 sm:px-3">Team</th>
@@ -676,28 +672,27 @@ export function LeagueHubClient({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/75">
+              <tbody>
                 {activeComp.standings.map((row) => (
                   <tr
                     key={row.teamName}
-                    className={
+                    className={`border-b border-white/[0.08] last:border-b-0 ${
                       row.isOurTeam
-                        ? "bg-team-accent/20 font-bold text-white"
-                        : "text-slate-200 hover:bg-slate-800/35"
-                    }
+                        ? "bg-white/[0.04] font-bold text-white"
+                        : "text-slate-200 hover:bg-white/[0.02]"
+                    }`}
                   >
-                    <td className="px-3 py-2.5 font-black sm:px-4">
+                    <td
+                      className={`px-3 py-2.5 font-black sm:px-4 ${
+                        row.isOurTeam ? "border-l-2 border-l-white" : ""
+                      }`}
+                    >
                       {row.position}
                     </td>
                     <td className="px-2 py-2.5 sm:px-3">
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <span className="min-w-0 truncate">{row.teamName}</span>
-                        {row.isOurTeam && (
-                          <span className="shrink-0 rounded bg-team-accent px-1.5 py-0.5 text-[10px] font-black text-team-ink">
-                            US
-                          </span>
-                        )}
-                      </div>
+                      <span className="block min-w-0 truncate">
+                        {row.teamName}
+                      </span>
                     </td>
                     <td className="px-2 py-2.5 text-center sm:px-3">
                       {row.played}
@@ -749,16 +744,16 @@ export function LeagueHubClient({
                       }`}
                     >
                       {row.form ? (
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-0.5">
                           {row.form.split("").map((ch, idx) => (
                             <span
                               key={idx}
-                              className={`flex h-4 w-4 items-center justify-center rounded text-[9px] font-black ${
+                              className={`flex h-3.5 w-3.5 items-center justify-center rounded-[2px] text-[8px] font-black leading-none ${
                                 ch === "W"
-                                  ? "bg-emerald-500 text-slate-950"
+                                  ? "bg-emerald-500 text-black"
                                   : ch === "D"
-                                  ? "bg-amber-400 text-slate-950"
-                                  : "bg-rose-500 text-white"
+                                  ? "bg-zinc-600 text-white"
+                                  : "bg-[#EF4444] text-white"
                               }`}
                             >
                               {ch}
@@ -782,7 +777,7 @@ export function LeagueHubClient({
         <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-team-text" />
-            <h3 className="text-base font-extrabold text-white">
+            <h3 className="font-display text-lg font-bold uppercase tracking-tight text-white">
               Latest Division Results & Rival Scores
             </h3>
           </div>
@@ -790,25 +785,25 @@ export function LeagueHubClient({
             {activeComp.divisionResults.map((res) => (
               <div
                 key={res.id}
-                className={`flex flex-col gap-2 rounded-xl border p-3 text-xs ${
+                className={`flex flex-col gap-2 rounded-lg border p-3 text-xs ${
                   res.involvesOurTeam
                     ? "border-team-accent/45 bg-team-accent/10"
-                    : "border-slate-800 bg-slate-950/75"
+                    : "border-white/[0.08] bg-[#050507]"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1 text-right font-semibold text-slate-200 truncate">
+                  <div className="min-w-0 flex-1 truncate text-right font-semibold text-slate-200">
                     {res.homeTeam}
                   </div>
-                  <div className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-black text-white ring-1 ring-slate-800">
+                  <div className="num shrink-0 rounded-sm border border-white/[0.08] bg-[#111114] px-2.5 py-1 text-xs font-black text-white">
                     {res.homeGoals} – {res.awayGoals}
                   </div>
-                  <div className="min-w-0 flex-1 font-semibold text-slate-200 truncate">
+                  <div className="min-w-0 flex-1 truncate font-semibold text-slate-200">
                     {res.awayTeam}
                   </div>
                 </div>
                 {(res.dateLabel || canManage) && (
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px] text-slate-400">
                     <span>{res.dateLabel ?? ""}</span>
                     {canManage &&
                       (confirmDeleteResultId === res.id ? (
@@ -825,7 +820,7 @@ export function LeagueHubClient({
                             type="button"
                             disabled={isPending}
                             onClick={() => setConfirmDeleteResultId(null)}
-                            className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-slate-700"
+                            className="rounded-md border border-white/[0.12] bg-[#111114] px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:text-white"
                           >
                             Cancel
                           </button>
@@ -862,23 +857,18 @@ export function LeagueHubClient({
               type="button"
               onClick={() => setShowSyncStudio(false)}
               aria-label="Close sync studio"
-              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-300 hover:text-white"
+              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-slate-300 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
             <div className="flex flex-col justify-between gap-3 pr-8 lg:flex-row lg:items-center">
               <div>
-                <h2 className="text-lg font-extrabold text-white">
+                <h2 className="font-display text-xl font-bold uppercase tracking-tight text-white">
                   Automated League & Fixture Sync Studio
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Connect automated iCal/HTML feeds, push live tables in 1 click
-                  from your browser, or connect official venue partners via REST
-                  webhook.
-                </p>
               </div>
 
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1">
+            <div className="flex flex-wrap gap-1.5 rounded-lg border border-white/[0.08] bg-[#050507] p-1">
               {(
                 [
                   ["auto-feeds", "1. Auto URL & iCal", RefreshCw],
@@ -950,17 +940,17 @@ export function LeagueHubClient({
                       key={key}
                       type="button"
                       onClick={() => setProvider(key)}
-                      className={`rounded-xl border p-3 text-left transition ${
+                      className={`rounded-lg border p-3 text-left transition ${
                         active
                           ? "border-team-accent bg-team-accent/15 ring-1 ring-team-accent"
-                          : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                          : "border-white/[0.08] bg-[#050507] hover:border-white/[0.2]"
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-white">
                           {meta.label}
                         </span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-team-text">
+                        <span className="rounded-sm bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-bold text-team-text">
                           {meta.badge}
                         </span>
                       </div>
@@ -972,9 +962,9 @@ export function LeagueHubClient({
                 })}
               </div>
 
-              <div className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4 sm:grid-cols-2">
+              <div className="grid gap-4 rounded-lg border border-white/[0.08] bg-[#050507] p-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Your Team Name on League Site (Alias Match)
                   </label>
                   <input
@@ -982,12 +972,12 @@ export function LeagueHubClient({
                     value={teamAlias}
                     onChange={(e) => setTeamAlias(e.target.value)}
                     placeholder="e.g. Oakwood Rovers First"
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="mt-1.5 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-2 text-xs text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     iCal (.ics / webcal://) Fixture Auto-Sync URL
                   </label>
                   <input
@@ -995,12 +985,12 @@ export function LeagueHubClient({
                     value={icalFeedUrl}
                     onChange={(e) => setIcalFeedUrl(e.target.value)}
                     placeholder="webcal://powerleague.spawtz.com/.../fixtures.ics"
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="mt-1.5 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-2 text-xs text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Public Division Table / Results Webpage URL
                   </label>
                   <input
@@ -1008,12 +998,12 @@ export function LeagueHubClient({
                     value={sourceUrl}
                     onChange={(e) => setSourceUrl(e.target.value)}
                     placeholder={LEAGUE_PROVIDER_META[provider].placeholderUrl}
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="mt-1.5 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-2 text-xs text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     FA Full-Time Official Snippet (lrcode — Optional)
                   </label>
                   <input
@@ -1021,19 +1011,19 @@ export function LeagueHubClient({
                     value={faSnippetCode}
                     onChange={(e) => setFaSnippetCode(e.target.value)}
                     placeholder="Optional FA Media > Code Snippets lrcode"
-                    className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
+                    className="mt-1.5 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-2 text-xs text-white"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#050507] p-3.5">
                 <div className="flex flex-wrap items-center gap-4 text-xs">
                   <label className="inline-flex items-center gap-2 font-semibold text-white">
                     <input
                       type="checkbox"
                       checked={autoSyncEnabled}
                       onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                      className="rounded border-slate-600 bg-slate-900"
+                      className="rounded border-white/20 bg-[#111114]"
                     />
                     Auto-refresh stale feeds on page load & Cron
                   </label>
@@ -1045,7 +1035,7 @@ export function LeagueHubClient({
                       onChange={(e) =>
                         setSyncIntervalHours(Number(e.target.value))
                       }
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-white"
+                      className="rounded-md border border-white/[0.12] bg-[#111114] px-2 py-1 text-xs font-bold text-white"
                     >
                       <option value={1}>1 hour</option>
                       <option value={3}>3 hours</option>
@@ -1061,7 +1051,7 @@ export function LeagueHubClient({
                     type="button"
                     disabled={isPending}
                     onClick={handleSaveConfig}
-                    className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700"
+                    className="rounded-md border border-white/[0.12] bg-[#111114] px-4 py-2 text-xs font-bold text-white hover:border-white/[0.24]"
                   >
                     Save Auto-Sync Config
                   </button>
@@ -1072,7 +1062,7 @@ export function LeagueHubClient({
                       isPending || (!sourceUrl.trim() && !icalFeedUrl.trim())
                     }
                     onClick={handlePullNow}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-team-accent px-4 py-2 text-xs font-bold text-team-ink disabled:opacity-50"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Pull Feeds Now
@@ -1084,13 +1074,13 @@ export function LeagueHubClient({
 
           {/* STUDIO TAB 2: 1-CLICK BROWSER BOOKMARKLET BRIDGE */}
           {studioTab === "bookmarklet" && (
-            <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/75 p-5">
+            <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#050507] p-5">
               <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div className="space-y-1">
-                  <div className="text-xs font-bold uppercase tracking-wider text-team-text">
+                  <div className="text-[11px] font-semibold uppercase tracking-widest text-team-text">
                     Works on FA Full-Time, Goals & Powerleague (Spawtz)
                   </div>
-                  <h3 className="text-base font-extrabold text-white">
+                  <h3 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                     1-Click &ldquo;⚽ Push to Touchline&rdquo; Browser
                     Bookmarklet
                   </h3>
@@ -1121,11 +1111,11 @@ export function LeagueHubClient({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
                 <button
                   type="button"
                   onClick={() => copyToClipboard(bookmarkletCode, "bm")}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#111114] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-white/[0.24]"
                 >
                   {copiedToken === "bm" ? (
                     <>
@@ -1144,7 +1134,7 @@ export function LeagueHubClient({
                   type="button"
                   disabled={isTestingApi}
                   onClick={() => handleSimulateIngestEndpoint("bookmarklet")}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
                 >
                   <Play className="h-3.5 w-3.5" />
                   {isTestingApi
@@ -1157,13 +1147,13 @@ export function LeagueHubClient({
 
           {/* STUDIO TAB 3: PARTNER WEBHOOK REST API */}
           {studioTab === "partner-api" && (
-            <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/75 p-5">
+            <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#050507] p-5">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-widest text-sky-400">
                     B2B Venue & League Partnership Ready
                   </div>
-                  <h3 className="text-base font-extrabold text-white">
+                  <h3 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                     Authenticated JSON Ingest Webhook (/api/league-sync/ingest)
                   </h3>
                   <p className="text-xs text-slate-400">
@@ -1177,7 +1167,7 @@ export function LeagueHubClient({
                   type="button"
                   disabled={isTestingApi}
                   onClick={() => handleSimulateIngestEndpoint("partner")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-sky-500 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white px-4 py-2.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:opacity-50"
                 >
                   <Play className="h-3.5 w-3.5" />
                   {isTestingApi
@@ -1235,7 +1225,7 @@ export function LeagueHubClient({
           {studioTab === "smart-import" && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1 text-xs">
+                <div className="flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#050507] p-1 text-xs">
                   {(
                     [
                       ["standings", "Standings Table"],
@@ -1338,7 +1328,7 @@ export function LeagueHubClient({
                 value={rawPaste}
                 onChange={(e) => setRawPaste(e.target.value)}
                 placeholder="Paste standings, results, iCal, or a fixture CSV (Date, Time, Home Team, Away Team, Venue, Competition)..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-team-accent focus:outline-none"
+                className="w-full rounded-lg border border-white/[0.12] bg-[#050507] p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-team-accent focus:outline-none"
               />
 
               {totalPreviewItems > 0 && (
@@ -1424,12 +1414,12 @@ export function LeagueHubClient({
 
           {/* Sync Run Audit History */}
           {activeComp.syncLogs.length > 0 && (
-            <div className="border-t border-slate-800 pt-4">
-              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-white/[0.08] pt-4">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
                 <History className="h-3.5 w-3.5" />
                 Recent Automated & Manual Sync Log
               </div>
-              <div className="mt-2.5 divide-y divide-slate-800/75">
+              <div className="mt-2.5 divide-y divide-white/[0.06]">
                 {activeComp.syncLogs.map((log) => (
                   <div
                     key={log.id}

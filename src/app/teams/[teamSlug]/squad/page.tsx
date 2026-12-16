@@ -215,12 +215,10 @@ export default async function TeamSquadPage({
           size="md"
         />
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            <span>{team.club.name}</span>
-            <span>•</span>
-            <span className="text-emerald-400">{fmt.label}</span>
+          <div className="text-[11px] font-semibold uppercase tracking-widest text-team-text">
+            {team.club.name} · {fmt.label}
           </div>
-          <h1 className="mt-0.5 text-2xl font-extrabold text-white sm:text-3xl">
+          <h1 className="mt-0.5 font-display text-3xl font-bold uppercase leading-none text-white sm:text-4xl">
             Squad
           </h1>
         </div>
