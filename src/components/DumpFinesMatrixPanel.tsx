@@ -140,7 +140,7 @@ export function DumpFinesMatrixPanel({
   return (
     <div className="space-y-6">
       {canDumpFines ? (
-        <div className="space-y-6 rounded-2xl border border-slate-800 bg-slate-900/85 p-5 sm:p-6">
+        <div className="space-y-6 rounded-lg border border-white/[0.08] bg-[#111114] p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-lg font-extrabold text-white">
@@ -357,7 +357,7 @@ export function DumpFinesMatrixPanel({
       ) : null}
 
       {/* Fine Tariff Reference & Editor */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-white">

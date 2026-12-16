@@ -39,7 +39,7 @@
   }
 
   .num {
-    @apply font-display tabular-nums;
+    @apply font-sans tabular-nums;
   }
 
   /* Modal / sheet panels slide up */
@@ -74,7 +74,7 @@
       135deg,
       rgb(var(--team-primary-rgb) / 0.95) 0%,
       rgb(var(--team-primary-rgb) / 0.55) 45%,
-      #16161a 100%
+      #111114 100%
     );
 }
 

@@ -70,7 +70,7 @@ export default async function HomePage() {
           </div>
 
           {/* Kit-coloured preview of the match card */}
-          <div className="kit-hero relative overflow-hidden rounded-3xl p-6 shadow-2xl shadow-black/60">
+          <div className="kit-hero relative overflow-hidden rounded-lg border border-white/[0.08] p-6">
             <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
               Next match · Sun 10:30
             </p>

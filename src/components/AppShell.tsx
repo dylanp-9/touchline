@@ -75,10 +75,10 @@ export function AppShell({
   return (
     <div
       style={themeStyle}
-      className="team-stadium-glow min-h-screen overflow-x-clip bg-ink-950 text-slate-100"
+      className="min-h-screen overflow-x-clip bg-[#050507] text-zinc-100"
     >
       {/* Slim top bar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#050507]/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Link
@@ -89,7 +89,7 @@ export function AppShell({
               <img
                 src="/touchline-logo.png"
                 alt="Touchline"
-                className="h-7 w-7 rounded-lg object-cover ring-1 ring-white/15"
+                className="h-7 w-7 rounded-md object-cover border border-white/[0.12]"
               />
               <span className="hidden sm:inline">Touchline</span>
             </Link>
@@ -104,10 +104,10 @@ export function AppShell({
                       key={team.id}
                       href={`/teams/${team.slug}`}
                       title={`${team.name} (${fmt.shortBadge})`}
-                      className={`press inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-2 text-xs font-semibold transition ${
+                      className={`press inline-flex shrink-0 items-center gap-1.5 rounded-md py-1 pl-1.5 pr-2 text-xs font-semibold transition ${
                         isActive
-                          ? "bg-team-accent/15 text-white ring-1 ring-team-accent/35"
-                          : "text-slate-400 hover:text-white"
+                          ? "bg-[#111114] text-white border border-white/[0.16]"
+                          : "text-zinc-500 hover:text-white border border-transparent"
                       }`}
                     >
                       <TeamCrestBadge
@@ -126,10 +126,10 @@ export function AppShell({
                         {team.name}
                       </span>
                       <span
-                        className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase leading-none ${
+                        className={`rounded-sm px-1 py-0.5 text-[9px] font-bold uppercase leading-none ${
                           isActive
-                            ? "bg-team-accent/25 text-team-text"
-                            : "bg-white/[0.08] text-slate-300"
+                            ? "bg-white text-black"
+                            : "bg-white/[0.08] text-zinc-400"
                         }`}
                       >
                         {fmt.shortBadge}
@@ -146,7 +146,7 @@ export function AppShell({
               href="/teams/new"
               title="New team"
               aria-label="New team"
-              className="press inline-flex h-8 items-center justify-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
+              className="press inline-flex h-8 items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#111114] px-2.5 text-xs font-semibold text-white transition hover:border-white/[0.24]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New team</span>
@@ -155,7 +155,7 @@ export function AppShell({
               href="/account"
               title="Account, nickname & password"
               aria-label="Account"
-              className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
+              className="press inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white"
             >
               <UserCog className="h-4 w-4" />
             </Link>
@@ -164,7 +164,7 @@ export function AppShell({
                 type="submit"
                 title={`Sign out ${user.name}`}
                 aria-label="Sign out"
-                className="press inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                className="press inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -174,7 +174,7 @@ export function AppShell({
 
         {/* Desktop team nav */}
         {activeTeam && (
-          <nav className="hidden border-t border-white/[0.04] md:block">
+          <nav className="hidden border-t border-white/[0.08] md:block">
             <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 sm:px-6">
               {[...primaryTabs, ...secondaryTabs].map((tab) => {
                 const Icon = tab.icon;
@@ -184,13 +184,13 @@ export function AppShell({
                     key={tab.key}
                     href={tab.href}
                     className={`relative inline-flex items-center gap-1.5 px-3 py-3 text-sm font-semibold transition ${
-                      isCurr ? "text-white" : "text-slate-400 hover:text-white"
+                      isCurr ? "text-white" : "text-zinc-500 hover:text-white"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                     {tab.label}
                     {isCurr && (
-                      <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-team-accent" />
+                      <span className="absolute inset-x-2 -bottom-px h-[2px] bg-white" />
                     )}
                   </Link>
                 );

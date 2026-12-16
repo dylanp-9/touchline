@@ -12,7 +12,7 @@ export default function DashboardLoading() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-slate-900/65"
+              className="h-44 animate-pulse rounded-lg border border-white/[0.06] bg-slate-900/65"
             />
           ))}
         </div>

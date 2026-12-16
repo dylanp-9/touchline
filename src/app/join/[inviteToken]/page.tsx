@@ -39,7 +39,7 @@ export default async function JoinTeamClaimPage({
   if (!team) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
-        <div className="max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8">
+        <div className="max-w-md rounded-lg border border-white/[0.08] bg-[#111114] p-8">
           <h1 className="text-xl font-bold text-white">
             Invite Link Not Found
           </h1>
@@ -101,7 +101,7 @@ export default async function JoinTeamClaimPage({
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114]/90 p-6 shadow-2xl sm:p-8">
           <div className="flex items-center gap-4 border-b border-slate-800 pb-6">
             <TeamCrestBadge
               teamName={team.name}

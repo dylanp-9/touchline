@@ -226,7 +226,7 @@ export function PostMatchWizardTab({
       )}
 
       {/* SQUAD MOTM POLL CARD (Visible to both Players & Managers) */}
-      <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-amber-950/25 via-slate-900 to-slate-900 p-5">
+      <div className="rounded-lg border border-amber-500/35 bg-gradient-to-br from-amber-950/25 via-slate-900 to-slate-900 p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
@@ -372,7 +372,7 @@ export function PostMatchWizardTab({
       </div>
 
       {/* POST-MATCH SCORE, POSITION STATS & FEE RECONCILIATION WIZARD */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5 sm:p-6">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-team-text">
@@ -389,7 +389,7 @@ export function PostMatchWizardTab({
           </div>
 
           {/* Scoreboard Inputs */}
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950 px-4 py-3">
+          <div className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-4 py-3">
             <div className="text-right">
               <div className="max-w-[110px] truncate text-xs font-bold text-white">
                 {teamName}

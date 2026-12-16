@@ -16,7 +16,7 @@ export function ForgotPasswordForm() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+    <div className="mx-auto w-full max-w-md rounded-lg border border-white/[0.08] bg-[#111114]/90 p-6 shadow-2xl sm:p-8">
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/20 ring-1 ring-emerald-500/40">
           <KeyRound className="h-5 w-5 text-emerald-400" />
@@ -99,7 +99,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+    <div className="mx-auto w-full max-w-md rounded-lg border border-white/[0.08] bg-[#111114]/90 p-6 shadow-2xl sm:p-8">
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/20 ring-1 ring-emerald-500/40">
           <KeyRound className="h-5 w-5 text-emerald-400" />
@@ -192,7 +192,7 @@ export function AccountSettingsForm({
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5 sm:p-6">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <UserCog className="h-5 w-5 text-emerald-400" />
           <div>
@@ -256,7 +256,7 @@ export function AccountSettingsForm({
         </form>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5 sm:p-6">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5 sm:p-6">
         <div className="flex items-center gap-2.5">
           <KeyRound className="h-5 w-5 text-emerald-400" />
           <div>

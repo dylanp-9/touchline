@@ -203,7 +203,7 @@ export function KitAndBadgePicker({
   }, [normalizedPrimary, normalizedSecondary]);
 
   return (
-    <div className="space-y-5 rounded-2xl border border-slate-800 bg-slate-950/70 p-4 sm:p-5">
+    <div className="space-y-5 rounded-lg border border-slate-800 bg-slate-950/70 p-4 sm:p-5">
       {/* Hidden form fields submitted to Server Actions */}
       <input type="hidden" name="primaryKitHex" value={normalizedPrimary} />
       <input type="hidden" name="secondaryKitHex" value={normalizedSecondary} />
@@ -259,7 +259,7 @@ export function KitAndBadgePicker({
                 className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                   kitPattern === pat.code
                     ? "bg-emerald-600 text-white"
-                    : "border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+                    : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-slate-700"
                 }`}
               >
                 {pat.label}
@@ -270,7 +270,7 @@ export function KitAndBadgePicker({
       </div>
 
       {/* Club / Team Badge Upload Zone */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="rounded-xl border border-white/[0.08] bg-[#111114]/60 p-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
             <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
@@ -347,7 +347,7 @@ export function KitAndBadgePicker({
       </div>
 
       {/* In-App Kit Colour Studio (No native OS dialog needed!) */}
-      <div className="space-y-3.5 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="space-y-3.5 rounded-xl border border-white/[0.08] bg-[#111114]/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-emerald-400" />

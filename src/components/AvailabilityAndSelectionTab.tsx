@@ -225,7 +225,7 @@ export function AvailabilityAndSelectionTab({
     <div className="space-y-6">
       {/* Player's Own Instant RSVP Card */}
       {myPerson && (
-        <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-r from-team-primary/15 via-slate-900 to-slate-900 p-5">
+        <div className="rounded-lg border border-team-accent/35 bg-gradient-to-r from-team-primary/15 via-slate-900 to-slate-900 p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-team-text">
@@ -284,7 +284,7 @@ export function AvailabilityAndSelectionTab({
       )}
 
       {/* Availability Summary + WhatsApp Chaser + Confirm Squad Action */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#111114] p-4 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -364,7 +364,7 @@ export function AvailabilityAndSelectionTab({
       {canManage && (
         <form
           action={quickAddMatchdayRingerAction}
-          className="flex flex-col gap-3 rounded-2xl border border-amber-500/25 bg-amber-950/15 p-4 sm:flex-row sm:items-end"
+          className="flex flex-col gap-3 rounded-lg border border-amber-500/25 bg-amber-950/15 p-4 sm:flex-row sm:items-end"
         >
           <input type="hidden" name="teamId" value={teamId} />
           <input type="hidden" name="teamSlug" value={teamSlug} />
@@ -436,7 +436,7 @@ export function AvailabilityAndSelectionTab({
               className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
                 isChecked
                   ? "border-team-accent/50 bg-slate-900/95"
-                  : "border-slate-800 bg-slate-900/65"
+                  : "border-white/[0.08] bg-[#111114]/65"
               }`}
             >
               <div className="flex min-w-0 items-center gap-3">

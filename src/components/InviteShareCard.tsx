@@ -50,7 +50,7 @@ export function InviteShareCard({
   };
 
   return (
-    <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-br from-team-primary/15 via-slate-900/90 to-slate-900/90 p-5">
+    <div className="rounded-lg border border-team-accent/35 bg-gradient-to-br from-team-primary/15 via-slate-900/90 to-slate-900/90 p-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-team-accent/20 text-team-text">
@@ -134,7 +134,7 @@ export function InviteShareCard({
               <button
                 type="submit"
                 title="Rotate invite link"
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#111114] px-2.5 py-2 text-xs text-slate-400 transition hover:border-slate-700 hover:text-white"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>

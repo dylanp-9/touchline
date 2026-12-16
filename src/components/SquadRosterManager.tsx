@@ -400,7 +400,7 @@ export function SquadRosterManager({
 
       {/* Manager Approval Queue for Pending Account Claims */}
       {canManage && pendingMembers.length > 0 && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-amber-300" />
@@ -471,7 +471,7 @@ export function SquadRosterManager({
           onClick={() => setShowInviteModal(false)}
         >
           <div
-            className="relative w-full max-w-xl rounded-2xl border border-slate-800 bg-ink-950 p-1 shadow-2xl"
+            className="relative w-full max-w-xl rounded-lg border border-slate-800 bg-ink-950 p-1 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -501,7 +501,7 @@ export function SquadRosterManager({
           onClick={() => setShowAddModal(false)}
         >
           <div
-            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl sm:p-6"
+            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-white/[0.08] bg-[#111114] p-5 shadow-2xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -855,7 +855,7 @@ export function SquadRosterManager({
               className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === key
                   ? "bg-team-accent text-team-ink"
-                  : "border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+                  : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-slate-700"
               }`}
             >
               {label}
@@ -864,7 +864,7 @@ export function SquadRosterManager({
         </div>
 
         <div
-          className="inline-flex shrink-0 items-center rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs"
+          className="inline-flex shrink-0 items-center rounded-xl border border-white/[0.08] bg-[#111114] p-0.5 text-xs"
           role="group"
           aria-label="Squad view mode"
         >
@@ -940,14 +940,14 @@ export function SquadRosterManager({
           return (
             <div
               key={member.id}
-              className={`rounded-2xl border transition ${
+              className={`rounded-lg border transition ${
                 isCompact
                   ? isUnclaimed
                     ? "border-slate-800/70 bg-slate-900/55 px-3 py-1.5 hover:border-slate-700/80"
-                    : "border-slate-800 bg-slate-900/80 px-3 py-1.5 hover:border-slate-700/90"
+                    : "border-white/[0.08] bg-[#111114] px-3 py-1.5 hover:border-slate-700/90"
                   : isUnclaimed
                   ? "border-slate-800/80 bg-slate-900/65 p-4 hover:border-slate-700/90"
-                  : "border-slate-800 bg-slate-900/80 p-4 hover:border-slate-700/90"
+                  : "border-white/[0.08] bg-[#111114] p-4 hover:border-slate-700/90"
               }`}
             >
               {isCompact ? (

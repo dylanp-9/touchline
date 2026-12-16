@@ -209,7 +209,7 @@ export function FixtureMatchdayHub({
       )}
 
       {/* Matchday Header Banner */}
-      <div className="rounded-2xl border border-team-accent/30 bg-gradient-to-br from-team-primary/15 via-slate-900 to-slate-900 p-5 sm:p-6">
+      <div className="rounded-lg border border-team-accent/30 bg-gradient-to-br from-team-primary/15 via-slate-900 to-slate-900 p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-team-text">

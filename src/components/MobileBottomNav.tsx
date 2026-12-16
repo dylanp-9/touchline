@@ -71,22 +71,22 @@ export function MobileBottomNav({
 
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#050507]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         {isOpen && (
           <div
             role="menu"
             aria-label="More navigation options"
-            className="absolute bottom-full right-3 mb-2 w-64 max-w-[calc(100vw-24px)] origin-bottom-right rounded-2xl border border-white/[0.1] bg-ink-900/95 p-1.5 shadow-2xl ring-1 ring-black/40 backdrop-blur-xl"
+            className="absolute bottom-full right-3 mb-2 w-64 max-w-[calc(100vw-24px)] origin-bottom-right rounded-lg border border-white/[0.08] bg-[#111114] p-1.5"
           >
             <Link
               href={`${base}/fixtures`}
               role="menuitem"
               onClick={() => setIsOpen(false)}
-              className={`press flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+              className={`press flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold transition ${
                 activeTab === "fixtures"
-                  ? "bg-team-accent/15 text-team-text"
-                  : "text-slate-200 hover:bg-white/[0.06] hover:text-white"
+                  ? "bg-white/[0.08] text-white"
+                  : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               <Calendar className="h-4 w-4 shrink-0" />
@@ -97,10 +97,10 @@ export function MobileBottomNav({
               href={`${base}/settings`}
               role="menuitem"
               onClick={() => setIsOpen(false)}
-              className={`press flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+              className={`press flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold transition ${
                 activeTab === "settings"
-                  ? "bg-team-accent/15 text-team-text"
-                  : "text-slate-200 hover:bg-white/[0.06] hover:text-white"
+                  ? "bg-white/[0.08] text-white"
+                  : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               <Settings className="h-4 w-4 shrink-0" />
@@ -113,7 +113,7 @@ export function MobileBottomNav({
               href="/teams/new"
               role="menuitem"
               onClick={() => setIsOpen(false)}
-              className="press flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+              className="press flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span>Create Club / Add Team</span>
@@ -123,7 +123,7 @@ export function MobileBottomNav({
               href="/account"
               role="menuitem"
               onClick={() => setIsOpen(false)}
-              className="press flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+              className="press flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
             >
               <UserCog className="h-4 w-4 shrink-0" />
               <span>Account &amp; Profile</span>
@@ -134,7 +134,7 @@ export function MobileBottomNav({
                 type="submit"
                 role="menuitem"
                 title={`Sign out ${userName}`}
-                className="press flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300"
+                className="press flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-medium text-red-500 transition hover:bg-red-500/10 hover:text-red-400"
               >
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span>Sign Out</span>
@@ -152,10 +152,13 @@ export function MobileBottomNav({
                 key={tab.key}
                 href={tab.href}
                 onClick={() => setIsOpen(false)}
-                className={`press flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold uppercase tracking-tight leading-none whitespace-nowrap ${
-                  isCurr ? "text-team-text" : "text-slate-500"
+                className={`press relative flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold uppercase tracking-tight leading-none whitespace-nowrap ${
+                  isCurr ? "text-white" : "text-zinc-500"
                 }`}
               >
+                {isCurr && (
+                  <span className="absolute inset-x-3 top-0 h-[2px] bg-white" />
+                )}
                 <Icon className="h-5 w-5 shrink-0" strokeWidth={isCurr ? 2.4 : 1.8} />
                 <span>{tab.label}</span>
               </Link>
@@ -168,10 +171,13 @@ export function MobileBottomNav({
             aria-expanded={isOpen}
             aria-haspopup="menu"
             aria-label="More navigation options"
-            className={`press flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold uppercase tracking-tight leading-none whitespace-nowrap ${
-              isMoreHighlighted ? "text-team-text" : "text-slate-500"
+            className={`press relative flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-semibold uppercase tracking-tight leading-none whitespace-nowrap ${
+              isMoreHighlighted ? "text-white" : "text-zinc-500"
             }`}
           >
+            {isMoreHighlighted && (
+              <span className="absolute inset-x-3 top-0 h-[2px] bg-white" />
+            )}
             <Menu
               className="h-5 w-5 shrink-0"
               strokeWidth={isMoreHighlighted ? 2.4 : 1.8}

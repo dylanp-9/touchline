@@ -170,7 +170,7 @@ export function MatchFeeSheetPanel({
 
   if (fixtures.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
+      <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#111114]/60 p-8 text-center text-sm text-slate-400">
         Schedule a fixture on the <strong>Fixtures & Lineups</strong> tab first
         to generate and reconcile match fees.
       </div>
@@ -244,7 +244,7 @@ export function MatchFeeSheetPanel({
   return (
     <div className="space-y-6">
       {/* Top Controls: Pick Fixture + Pick Fee Model */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -408,7 +408,7 @@ export function MatchFeeSheetPanel({
       )}
 
       {/* Player Appearance, Position Slot & Live Fee Preview Sheet */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-white">
@@ -509,7 +509,7 @@ export function MatchFeeSheetPanel({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Appearance Type Pills */}
-                  <div className="inline-flex flex-wrap rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px]">
+                  <div className="inline-flex flex-wrap rounded-lg border border-white/[0.08] bg-[#111114] p-0.5 text-[11px]">
                     {(
                       [
                         ["NONE", "Off Sheet"],

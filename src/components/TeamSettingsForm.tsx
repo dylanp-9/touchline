@@ -49,7 +49,7 @@ export function TeamSettingsForm({
 
   if (!canManage) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 text-sm text-slate-300">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-6 text-sm text-slate-300">
         Only team managers can edit club crests, kit colours, and match format
         settings.
       </div>
@@ -60,7 +60,7 @@ export function TeamSettingsForm({
     <form
       action={action}
       onChange={() => setHasUnsavedChanges(true)}
-      className="max-w-3xl space-y-8 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8"
+      className="max-w-3xl space-y-8 rounded-lg border border-white/[0.08] bg-[#111114] p-6 sm:p-8"
     >
       <input type="hidden" name="teamId" value={team.id} />
       <input type="hidden" name="teamSlug" value={team.slug} />
@@ -326,7 +326,7 @@ export function TeamSettingsForm({
       </div>
 
       {hasUnsavedChanges && (
-        <div className="fixed bottom-16 left-4 right-4 z-40 mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-3 shadow-2xl backdrop-blur sm:bottom-4">
+        <div className="fixed bottom-16 left-4 right-4 z-40 mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-lg border border-slate-700/80 bg-slate-900/95 px-4 py-3 shadow-2xl backdrop-blur sm:bottom-4">
           <span className="text-xs font-semibold text-slate-200">
             You have unsaved changes
           </span>

@@ -154,7 +154,7 @@ export function FixturesListManager({
       {canManage && showCreate && (
         <form
           action={action}
-          className="space-y-5 rounded-2xl border border-team-accent/35 bg-slate-900/90 p-5 sm:p-6"
+          className="space-y-5 rounded-lg border border-team-accent/35 bg-slate-900/90 p-5 sm:p-6"
         >
           <div>
             <h2 className="text-base font-bold text-white">
@@ -406,7 +406,7 @@ export function FixturesListManager({
         </h2>
 
         {upcoming.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-8 text-center text-sm text-slate-400">
+          <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#111114]/50 p-8 text-center text-sm text-slate-400">
             No upcoming fixtures scheduled yet.
           </div>
         ) : (
@@ -415,7 +415,7 @@ export function FixturesListManager({
             return (
               <div
                 key={fix.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-5 transition hover:border-team-accent/40 lg:flex-row lg:items-center"
+                className="flex flex-col justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#111114] p-5 transition hover:border-team-accent/40 lg:flex-row lg:items-center"
               >
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -550,7 +550,7 @@ export function FixturesListManager({
           {completed.map((fix) => (
             <div
               key={fix.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#111114]/60 p-4"
             >
               <div>
                 <div className="text-xs text-slate-400">

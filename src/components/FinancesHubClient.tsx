@@ -263,52 +263,52 @@ export function FinancesHubClient({
       {/* Top KPI Cards: Full Unified Team Pot for Managers/Treasurers; ONLY Amount Owed + Fine Pot for Non-Managers */}
       {isTreasurer ? (
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-br from-team-primary/20 via-slate-900 to-slate-900 p-3.5 sm:p-5">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300 sm:text-xs">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-zinc-400 sm:text-xs">
               <span className="truncate">Unified Team Pot</span>
-              <Wallet className="h-3.5 w-3.5 shrink-0 text-team-text sm:h-4 sm:w-4" />
+              <Wallet className="h-3.5 w-3.5 shrink-0 text-zinc-400 sm:h-4 sm:w-4" />
             </div>
             <div className="num mt-1.5 text-xl font-black text-white sm:mt-2 sm:text-3xl">
               {formatPence(potSummary.teamCashInHandPence)}
             </div>
-            <div className="mt-1 hidden text-[11px] text-slate-400 sm:block">
+            <div className="mt-1 hidden font-sans text-[11px] tabular-nums text-zinc-400 sm:block">
               Confirmed inflows minus{" "}
               {formatPence(categorySummaryPence.expensesSpent)} expenses
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-zinc-400 sm:text-xs">
               <span className="truncate">Total Owed</span>
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400 sm:h-4 sm:w-4" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500 sm:h-4 sm:w-4" />
             </div>
-            <div className="num mt-1.5 text-xl font-extrabold text-rose-400 sm:mt-2 sm:text-2xl">
+            <div className="num mt-1.5 text-xl font-extrabold text-red-500 sm:mt-2 sm:text-2xl">
               {formatPence(potSummary.totalOwedBySquadPence)}
             </div>
-            <div className="mt-1 text-[10px] text-slate-500 sm:text-[11px]">
+            <div className="mt-1 font-sans text-[10px] tabular-nums text-zinc-500 sm:text-[11px]">
               {squad.filter((m) => m.balancePence < 0).length} player(s) owing
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-zinc-400 sm:text-xs">
               <span className="truncate">Wallet Credits</span>
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400 sm:h-4 sm:w-4" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-500 sm:h-4 sm:w-4" />
             </div>
-            <div className="num mt-1.5 text-xl font-extrabold text-emerald-400 sm:mt-2 sm:text-2xl">
+            <div className="num mt-1.5 text-xl font-extrabold text-emerald-500 sm:mt-2 sm:text-2xl">
               {formatPence(potSummary.totalPrepaidCreditPence)}
             </div>
-            <div className="mt-1 hidden text-[11px] text-slate-500 sm:block">
+            <div className="mt-1 hidden text-[11px] text-zinc-500 sm:block">
               Auto-deducts weekly match fees & fines
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 sm:p-5">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-400 sm:text-xs">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-zinc-400 sm:text-xs">
               <span className="truncate">Billed Breakdown</span>
-              <Coins className="h-3.5 w-3.5 shrink-0 text-amber-400 sm:h-4 sm:w-4" />
+              <Coins className="h-3.5 w-3.5 shrink-0 text-zinc-400 sm:h-4 sm:w-4" />
             </div>
-            <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-300 sm:mt-2 sm:text-xs">
+            <div className="mt-1.5 space-y-0.5 text-[11px] text-zinc-300 sm:mt-2 sm:text-xs">
               <div className="flex justify-between gap-1">
                 <span>Fees:</span>
                 <strong className="num text-white">
@@ -323,7 +323,7 @@ export function FinancesHubClient({
               </div>
               <div className="flex justify-between gap-1">
                 <span>Fines:</span>
-                <strong className="num text-purple-300">
+                <strong className="num text-zinc-200">
                   {formatPence(categorySummaryPence.finesBilled)}
                 </strong>
               </div>
@@ -332,48 +332,48 @@ export function FinancesHubClient({
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-team-accent/35 bg-gradient-to-br from-team-primary/20 via-slate-900 to-slate-900 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-zinc-400">
               <span>Your Amount Owed / Balance</span>
-              <Wallet className="h-4 w-4 text-team-text" />
+              <Wallet className="h-4 w-4 text-zinc-400" />
             </div>
             <div
-              className={`mt-2 text-3xl font-black ${
+              className={`num mt-2 text-3xl font-black ${
                 myBal.state === "CREDIT"
-                  ? "text-emerald-400"
+                  ? "text-emerald-500"
                   : myBal.state === "OWES"
-                  ? "text-rose-400"
+                  ? "text-red-500"
                   : "text-white"
               }`}
             >
               {myBal.formatted}
             </div>
-            <div className="mt-1 text-xs text-slate-400">{myBal.label}</div>
+            <div className="mt-1 text-xs text-zinc-400">{myBal.label}</div>
           </div>
 
-          <div className="rounded-2xl border border-rose-500/35 bg-gradient-to-br from-rose-950/25 via-slate-900 to-slate-900 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-rose-300">
+          <div className="rounded-lg border border-red-500/30 bg-[#111114] p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-red-400">
               <span>Total Owed by Squad</span>
-              <AlertTriangle className="h-4 w-4 text-rose-400" />
+              <AlertTriangle className="h-4 w-4 text-red-500" />
             </div>
-            <div className="mt-2 text-3xl font-black text-rose-400">
+            <div className="num mt-2 text-3xl font-black text-red-500">
               {formatPence(potSummary.totalOwedBySquadPence)}
             </div>
-            <div className="mt-1 text-xs text-slate-400">
+            <div className="mt-1 font-sans text-xs tabular-nums text-zinc-400">
               {squad.filter((m) => m.balancePence < 0).length} player(s) owing
               money
             </div>
           </div>
 
-          <div className="rounded-2xl border border-purple-500/35 bg-gradient-to-br from-purple-950/30 via-slate-900 to-slate-900 p-5">
-            <div className="flex items-center justify-between text-xs font-semibold text-purple-300">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-zinc-400">
               <span>Team Fine Pot</span>
-              <Gavel className="h-4 w-4 text-purple-400" />
+              <Gavel className="h-4 w-4 text-zinc-400" />
             </div>
-            <div className="mt-2 text-3xl font-black text-purple-200">
+            <div className="num mt-2 text-3xl font-black text-white">
               {formatPence(categorySummaryPence.finesBilled)}
             </div>
-            <div className="mt-1 text-xs text-slate-400">
+            <div className="mt-1 text-xs text-zinc-400">
               Total squad fines accumulated in the fine pot
             </div>
           </div>
@@ -382,7 +382,7 @@ export function FinancesHubClient({
 
       {/* Sub-Navigation Pills */}
       {(isTreasurer || isFineMaster) && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/80 p-2">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114] p-2">
           {(isTreasurer
             ? ([
                 [
@@ -410,10 +410,10 @@ export function FinancesHubClient({
                 key={key}
                 type="button"
                 onClick={() => setActiveTab(key)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-bold tracking-tight transition ${
                   active
-                    ? "bg-team-accent text-team-ink shadow"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -429,15 +429,15 @@ export function FinancesHubClient({
         <div className="space-y-6">
           {/* Pending "I've Paid" Verification Queue (Treasurer / Manager) */}
           {isTreasurer && pendingPayments.length > 0 && (
-            <div className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-5">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-amber-300">
+            <div className="rounded-lg border border-red-500/35 bg-[#111114] p-5">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-red-400">
                 Pending Payment Verifications ({pendingPayments.length})
               </h2>
               <div className="mt-3 space-y-2.5">
                 {pendingPayments.map((p) => (
                   <div
                     key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/85 p-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#050507] p-3 text-xs"
                   >
                     <div>
                       <div className="font-bold text-white">
@@ -492,7 +492,7 @@ export function FinancesHubClient({
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Player Self-Service Pay Balance / Wallet Top-Up Card */}
             {mySquadRow && (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+              <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-team-text">
@@ -511,9 +511,9 @@ export function FinancesHubClient({
                       <button
                         type="button"
                         onClick={() => setShowSelfPayForm((prev) => !prev)}
-                        className="press inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
+                        className="press inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#111114] px-3 py-2 text-xs font-bold text-white transition hover:border-white/[0.24]"
                       >
-                        <CreditCard className="h-3.5 w-3.5 text-team-text" />
+                        <CreditCard className="h-3.5 w-3.5 text-zinc-400" />
                         {showSelfPayForm ? "Hide Form" : "Log My Payment"}
                       </button>
                     )}
@@ -523,7 +523,7 @@ export function FinancesHubClient({
                         href={bankDetails.paymentLinkUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-3.5 py-2 text-xs font-bold text-team-ink shadow hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-2 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200"
                       >
                         Open Payment Link
                         <ExternalLink className="h-3.5 w-3.5" />
@@ -626,7 +626,7 @@ export function FinancesHubClient({
                         <button
                           type="submit"
                           disabled={isClaiming}
-                          className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+                          className="rounded-md bg-white px-4 py-2 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:opacity-60"
                         >
                           {isClaiming ? "Submitting..." : "Mark 'I've Paid'"}
                         </button>
@@ -639,7 +639,7 @@ export function FinancesHubClient({
 
             {/* Treasurer Direct Payment / Wallet Credit Logger */}
             {isTreasurer && (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+              <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
                 <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                   Treasurer Quick Action
                 </div>
@@ -752,7 +752,7 @@ export function FinancesHubClient({
           </div>
 
           {/* Squad Outstanding Balances Board (Visible to Everyone so teammates can call each other out!) */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-white">
@@ -843,7 +843,7 @@ export function FinancesHubClient({
 
           {/* Personal History for Non-Managers */}
           {!isTreasurer && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
               <h2 className="text-base font-bold text-white">
                 Your Personal Charges & Payments
               </h2>
@@ -941,7 +941,7 @@ export function FinancesHubClient({
       {isTreasurer && activeTab === "season-subs" && (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-bold text-white">
@@ -1203,7 +1203,7 @@ export function FinancesHubClient({
           </div>
 
           {/* Season Upfront Budget Split Calculator Helper */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-team-text">
               <Calculator className="h-4 w-4" />
               Season Budget Split Helper
@@ -1279,7 +1279,7 @@ export function FinancesHubClient({
               {/* Log Outgoing Expense / External Income */}
               <form
                 action={expenseAction}
-                className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/85 p-5"
+                className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111114] p-5"
               >
                 <input type="hidden" name="teamId" value={teamId} />
                 <input type="hidden" name="teamSlug" value={teamSlug} />
@@ -1386,7 +1386,7 @@ export function FinancesHubClient({
                   <button
                     type="submit"
                     disabled={isLoggingExpense}
-                    className="rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow"
+                    className="rounded-md bg-white px-4 py-2 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200"
                   >
                     {isLoggingExpense ? "Saving..." : "Log to Team Pot"}
                   </button>
@@ -1396,7 +1396,7 @@ export function FinancesHubClient({
               {/* Payment Links, Bank Info & Fee Rules */}
               <form
                 action={settingsAction}
-                className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/85 p-5"
+                className="space-y-4 rounded-lg border border-white/[0.08] bg-[#111114] p-5"
               >
                 <input type="hidden" name="teamId" value={teamId} />
                 <input type="hidden" name="teamSlug" value={teamSlug} />
@@ -1576,7 +1576,7 @@ export function FinancesHubClient({
           )}
 
           {/* Complete Integer-Pence Ledger Audit Trail */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
             <h2 className="text-base font-bold text-white">
               Full Unified Team Pot Audit Ledger ({ledgerHistory.length})
             </h2>

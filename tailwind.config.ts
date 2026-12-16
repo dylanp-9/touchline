@@ -18,10 +18,10 @@ const config: Config = {
       },
       colors: {
         ink: {
-          950: "#0B0B0D",
-          900: "#16161A",
-          800: "#1E1E23",
-          700: "#2A2A30",
+          950: "#050507",
+          900: "#111114",
+          800: "#18181B",
+          700: "#27272A",
         },
         // Neutral near-black scale replaces the old blue-ish slate everywhere.
         slate: {
@@ -34,22 +34,22 @@ const config: Config = {
           600: "#46464d",
           700: "#2E2E34",
           800: "#232328",
-          900: "#16161A",
-          950: "#0B0B0D",
+          900: "#111114",
+          950: "#050507",
         },
-        // Old generic emerald brand now follows the team kit accent.
+        // Semantic crisp emerald (#10B981) for IN / claimed / wins.
         emerald: {
-          50: teamText,
-          100: teamText,
-          200: teamText,
-          300: teamText,
-          400: teamText,
-          500: teamAccent,
-          600: teamAccent,
-          700: teamAccent,
-          800: teamAccent,
-          900: teamAccent,
-          950: teamAccent,
+          50: "#ecfdf5",
+          100: "#d1fae5",
+          200: "#a7f3d0",
+          300: "#6ee7b7",
+          400: "#34d399",
+          500: "#10b981",
+          600: "#059669",
+          700: "#047857",
+          800: "#065f46",
+          900: "#064e3b",
+          950: "#022c22",
         },
         team: {
           primary: "rgb(var(--team-primary-rgb) / <alpha-value>)",

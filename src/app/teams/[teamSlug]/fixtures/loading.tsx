@@ -15,7 +15,7 @@ export default function TeamFixturesLoading() {
           {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-24 animate-pulse rounded-2xl border border-white/[0.06] bg-slate-900/65"
+              className="h-24 animate-pulse rounded-lg border border-white/[0.06] bg-slate-900/65"
             />
           ))}
         </div>

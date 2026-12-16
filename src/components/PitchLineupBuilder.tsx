@@ -136,7 +136,7 @@ export function PitchLineupBuilder({
 
   if (!canManage && visibility === "DRAFT") {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-10 text-center">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-10 text-center">
         <Lock className="mx-auto h-10 w-10 text-team-text" />
         <h3 className="mt-3 text-lg font-bold text-white">
           Lineup in Manager Draft Mode
@@ -626,7 +626,7 @@ export function PitchLineupBuilder({
   return (
     <div className="space-y-6">
       {/* Top Toolbar: Rotation Period Tabs + Formation + Auto-Fill + Save + Publish + Export PNG */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/85 p-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#111114] p-4 lg:flex-row lg:items-center">
         {/* Planned Sub Rotation Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
           {periods.map((p) => {
@@ -759,7 +759,7 @@ export function PitchLineupBuilder({
         <div className="lg:col-span-7">
           <div
             ref={exportPosterRef}
-            className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl"
+            className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950 shadow-2xl"
           >
             {/* Poster Header (Included in exported WhatsApp PNG!) */}
             <div
@@ -891,7 +891,7 @@ export function PitchLineupBuilder({
 
                 {starters.length === 0 && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                    <div className="rounded-2xl bg-slate-950/85 px-5 py-4 backdrop-blur">
+                    <div className="rounded-lg bg-slate-950/85 px-5 py-4 backdrop-blur">
                       <p className="text-sm font-bold text-white">
                         No starters placed on the pitch yet
                       </p>
@@ -938,7 +938,7 @@ export function PitchLineupBuilder({
                       } flex flex-col items-center transition-transform`}
                     >
                       <div
-                        className={`relative rounded-2xl p-0.5 ${
+                        className={`relative rounded-lg p-0.5 ${
                           isSelected
                             ? "ring-2 ring-amber-400 bg-slate-950/50"
                             : ""
@@ -1058,7 +1058,7 @@ export function PitchLineupBuilder({
         <div className="space-y-5 lg:col-span-5">
           {/* Selected Player Tactical Roles & Instructions Inspector */}
           {selectedSlot && selectedPlayerInfo && (
-            <div className="rounded-2xl border border-amber-500/40 bg-slate-900/95 p-4 shadow-lg">
+            <div className="rounded-lg border border-amber-500/40 bg-slate-900/95 p-4 shadow-lg">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
@@ -1229,7 +1229,7 @@ export function PitchLineupBuilder({
 
           {/* Planned Sub Rotation Notes */}
           {canManage && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1269,7 +1269,7 @@ export function PitchLineupBuilder({
           )}
 
           {/* Substitutes Bench Interactive List */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+          <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
               Substitutes Bench ({bench.length})
             </h3>
@@ -1339,7 +1339,7 @@ export function PitchLineupBuilder({
 
           {/* Unassigned Squad Pool (Managers Only) */}
           {canManage && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                 Squad Pool ({unassignedPool.length} unassigned)
               </h3>

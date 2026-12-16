@@ -9,7 +9,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
   const [state, action, isPending] = useActionState(loginAction, null);
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+    <div className="mx-auto w-full max-w-md rounded-lg border border-white/[0.08] bg-[#111114]/90 p-6 shadow-2xl sm:p-8">
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/20 ring-1 ring-emerald-500/40">
           <Shield className="h-5 w-5 text-emerald-400" />
@@ -131,7 +131,7 @@ export function RegisterForm({ nextPath = "/dashboard" }: { nextPath?: string })
   const [state, action, isPending] = useActionState(registerAction, null);
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl sm:p-8">
+    <div className="mx-auto w-full max-w-md rounded-lg border border-white/[0.08] bg-[#111114]/90 p-6 shadow-2xl sm:p-8">
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/20 ring-1 ring-emerald-500/40">
           <Shield className="h-5 w-5 text-emerald-400" />

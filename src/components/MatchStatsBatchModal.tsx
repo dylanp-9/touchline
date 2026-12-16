@@ -65,7 +65,7 @@ function StepperControl({
   disabled?: boolean;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-1.5 py-1">
+    <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#111114]/90 px-1.5 py-1">
       <span className="px-1 text-[11px] font-semibold text-slate-400">
         {label}
       </span>
@@ -207,7 +207,7 @@ export function MatchStatsBatchModal({
       aria-modal="true"
       aria-labelledby="batch-stats-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-2xl border border-slate-800 bg-slate-950 shadow-2xl sm:rounded-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-2xl border border-slate-800 bg-slate-950 shadow-2xl sm:rounded-lg">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
@@ -356,7 +356,7 @@ export function MatchStatsBatchModal({
                       )}
 
                       {statConfig.cleanSheets && (
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#111114]/90 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
                           <input
                             type="checkbox"
                             disabled={isPending}
@@ -377,7 +377,7 @@ export function MatchStatsBatchModal({
                           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                             row.isMotm
                               ? "border-amber-500/50 bg-amber-500/20 text-amber-200"
-                              : "border-slate-800 bg-slate-900/90 text-slate-300"
+                              : "border-white/[0.08] bg-[#111114]/90 text-slate-300"
                           }`}
                         >
                           <input

@@ -38,7 +38,7 @@ export function TeamCrestBadge({
       ? "h-16 w-16"
       : "h-20 w-20";
 
-  const radius = size === "xs" ? "rounded-lg" : "rounded-2xl";
+  const radius = size === "xs" ? "rounded-lg" : "rounded-lg";
   const src = badgeDataUrl || "/touchline-logo.png";
 
   return (

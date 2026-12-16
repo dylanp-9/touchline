@@ -85,12 +85,12 @@ export function RsvpQuickButtons({
         type="button"
         disabled={pending}
         onClick={() => send(value)}
-        className={`relative rounded-full py-3 text-sm font-bold transition-colors disabled:cursor-wait ${
+        className={`relative rounded-md py-2.5 text-sm font-bold tracking-tight transition-colors disabled:cursor-wait ${
           active
             ? value === "UNAVAILABLE"
-              ? "bg-black/50 text-white ring-1 ring-white/30"
-              : "bg-white text-ink-950"
-            : "bg-black/25 text-white/90 hover:bg-black/35"
+              ? "bg-red-500 text-white"
+              : "bg-emerald-500 text-black"
+            : "border border-white/[0.12] bg-[#111114]/85 text-white hover:border-white/[0.24]"
         }`}
       >
         {value === "AVAILABLE" && <ConfettiBurst burstKey={burst} />}

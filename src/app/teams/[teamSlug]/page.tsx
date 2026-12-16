@@ -92,8 +92,8 @@ export default async function TeamOverviewPage({
         user={user}
         teams={navTeams}
       >
-        <div className="mx-auto max-w-lg rounded-3xl border border-amber-500/30 bg-slate-900/90 p-6 text-center shadow-2xl sm:p-8">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300">
+        <div className="mx-auto max-w-lg rounded-lg border border-amber-500/30 bg-slate-900/90 p-6 text-center shadow-2xl sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
             <Clock className="h-6 w-6" />
           </div>
           <div className="mt-4 flex items-center justify-center gap-2.5">
@@ -241,10 +241,10 @@ export default async function TeamOverviewPage({
         {myProfile && (
           <Link
             href={`/teams/${team.slug}/finances`}
-            className={`press ml-auto shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold num ${
+            className={`press ml-auto shrink-0 rounded-sm px-3 py-1.5 text-sm font-bold num ${
               myBalance.state === "OWES"
-                ? "bg-rose-500 text-white"
-                : "bg-white/[0.06] text-slate-200"
+                ? "bg-red-500 text-white"
+                : "border border-white/[0.08] bg-[#111114] text-zinc-200"
             }`}
           >
             {myBalance.state === "OWES"
@@ -277,7 +277,7 @@ export default async function TeamOverviewPage({
 
       {/* Next match hero */}
       {nextMatch ? (
-        <section className="kit-hero relative mt-5 overflow-hidden rounded-3xl p-5 shadow-2xl shadow-black/50 sm:p-7">
+        <section className="kit-hero relative mt-5 overflow-hidden rounded-lg border border-white/[0.08] p-5 sm:p-7">
           <Link
             href={`/teams/${team.slug}/fixtures/${nextMatch.id}`}
             className="block"
@@ -342,14 +342,14 @@ export default async function TeamOverviewPage({
           </div>
         </section>
       ) : (
-        <section className="mt-5 rounded-3xl border border-dashed border-white/10 p-6 text-center">
+        <section className="mt-5 rounded-lg border border-dashed border-white/[0.12] bg-[#111114] p-6 text-center">
           <p className="font-display text-2xl font-bold uppercase text-white">
             No match booked
           </p>
           {access.isManager && (
             <Link
               href={`/teams/${team.slug}/fixtures`}
-              className="press mt-3 inline-flex rounded-full bg-team-accent px-4 py-2 text-sm font-bold text-team-ink"
+              className="press mt-3 inline-flex rounded-md bg-white px-4 py-2 text-sm font-bold tracking-tight text-black hover:bg-zinc-200"
             >
               Add a fixture
             </Link>
@@ -415,12 +415,12 @@ export default async function TeamOverviewPage({
 
       {/* Stat tiles (managers / treasurers) */}
       {canSeeClubFinances && (
-        <section className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-white/[0.06]">
+        <section className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08]">
           <Link
             href={`/teams/${team.slug}/finances`}
-            className="bg-ink-950 p-4"
+            className="bg-[#111114] p-4"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
               Kitty
             </p>
             <p className="num mt-1 text-3xl font-bold text-white">
@@ -429,12 +429,12 @@ export default async function TeamOverviewPage({
           </Link>
           <Link
             href={`/teams/${team.slug}/finances`}
-            className="bg-ink-950 p-4"
+            className="bg-[#111114] p-4"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
               Owed to team
             </p>
-            <p className="num mt-1 text-3xl font-bold text-rose-400">
+            <p className="num mt-1 text-3xl font-bold text-red-500">
               {formatPence(ledger.totalOwedBySquadPence)}
             </p>
           </Link>

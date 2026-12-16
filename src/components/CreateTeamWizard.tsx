@@ -46,7 +46,7 @@ export function CreateTeamWizard({
   return (
     <form
       action={action}
-      className="mx-auto max-w-3xl space-y-8 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8"
+      className="mx-auto max-w-3xl space-y-8 rounded-lg border border-white/[0.08] bg-[#111114] p-6 sm:p-8"
     >
       <div>
         <h1 className="text-2xl font-bold text-white">Create a New Team</h1>

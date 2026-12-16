@@ -13,9 +13,9 @@ export default function TeamOverviewLoading() {
 
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <div className="h-1.5 w-24 animate-pulse rounded-full bg-[#3B82F6]" />
-        <div className="rounded-3xl border border-white/[0.08] bg-slate-900/70 p-6">
+        <div className="rounded-lg border border-white/[0.08] bg-slate-900/70 p-6">
           <div className="flex items-center gap-4">
-            <div className="h-16 w-16 animate-pulse rounded-2xl bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/30" />
+            <div className="h-16 w-16 animate-pulse rounded-lg bg-[#3B82F6]/20 ring-1 ring-[#3B82F6]/30" />
             <div className="space-y-2.5">
               <div className="h-6 w-48 animate-pulse rounded bg-white/10" />
               <div className="h-4 w-32 animate-pulse rounded bg-white/[0.06]" />
@@ -24,8 +24,8 @@ export default function TeamOverviewLoading() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-slate-900/60" />
-          <div className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-slate-900/60" />
+          <div className="h-44 animate-pulse rounded-lg border border-white/[0.06] bg-slate-900/60" />
+          <div className="h-44 animate-pulse rounded-lg border border-white/[0.06] bg-slate-900/60" />
         </div>
       </div>
     </div>

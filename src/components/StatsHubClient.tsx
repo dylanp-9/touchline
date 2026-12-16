@@ -517,10 +517,10 @@ export function StatsHubClient({
   return (
     <div className="space-y-6">
       {/* Multi-Axis Filter Bar: Season + Competition + Position Group + Exact Slot */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-4">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-team-text">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
               <Filter className="h-3.5 w-3.5" />
               Filters
             </div>
@@ -529,7 +529,7 @@ export function StatsHubClient({
               value={seasonFilter}
               onChange={(e) => setSeasonFilter(e.target.value)}
               aria-label="Filter by season"
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+              className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
             >
               <option value="ALL_TIME">All-Time Club Records</option>
               {seasons.map((s) => (
@@ -545,7 +545,7 @@ export function StatsHubClient({
                 setCompFilter(e.target.value as "ALL" | CompetitionType)
               }
               aria-label="Filter by competition"
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+              className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
             >
               <option value="ALL">All Competitions</option>
               <option value="LEAGUE">League Only</option>
@@ -558,7 +558,7 @@ export function StatsHubClient({
                 value={slotFilter}
                 onChange={(e) => setSlotFilter(e.target.value)}
                 aria-label="Filter by exact slot played"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
               >
                 <option value="ALL">All Exact Slots</option>
                 {availableSlots.map((sl) => (
@@ -581,10 +581,10 @@ export function StatsHubClient({
                     setPosGroupFilter(grp);
                     setSlotFilter("ALL");
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-bold tracking-tight transition ${
                     posGroupFilter === grp
-                      ? "bg-team-accent text-team-ink"
-                      : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                      ? "bg-white text-black"
+                      : "border border-white/[0.12] bg-[#050507] text-zinc-400 hover:text-white"
                   }`}
                 >
                   {grp === "ALL" ? "All Pos" : grp}
@@ -597,7 +597,7 @@ export function StatsHubClient({
                 <button
                   type="button"
                   onClick={openCustomizeModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white/[0.24]"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   Customize Stats
@@ -606,7 +606,7 @@ export function StatsHubClient({
                   <button
                     type="button"
                     onClick={() => openAdjustModal()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-1.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Adjust Player Stats
@@ -620,17 +620,17 @@ export function StatsHubClient({
 
       {/* Team Performance KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-team-accent/30 bg-gradient-to-br from-team-primary/15 via-slate-900 to-slate-900 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-300">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
             <span>Record (P / W / D / L)</span>
-            <Trophy className="h-4 w-4 text-team-text" />
+            <Trophy className="h-4 w-4 text-zinc-400" />
           </div>
           <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
             {teamStats.played}P • {teamStats.won}W {teamStats.drawn}D{" "}
             {teamStats.lost}L
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span className="font-bold text-emerald-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 font-sans text-xs tabular-nums text-zinc-400">
+            <span className="font-bold text-emerald-500">
               {teamStats.winPct}% Win Rate
             </span>
             {teamStats.form.length > 0 && (
@@ -638,12 +638,12 @@ export function StatsHubClient({
                 {teamStats.form.map((res, i) => (
                   <span
                     key={i}
-                    className={`flex h-5 w-5 items-center justify-center rounded text-[10px] font-black ${
+                    className={`flex h-5 w-5 items-center justify-center rounded-sm text-[10px] font-black ${
                       res === "W"
-                        ? "bg-emerald-500 text-slate-950"
+                        ? "bg-emerald-500 text-black"
                         : res === "D"
-                        ? "bg-amber-400 text-slate-950"
-                        : "bg-rose-500 text-white"
+                        ? "bg-zinc-700 text-white"
+                        : "bg-red-500 text-white"
                     }`}
                   >
                     {res}
@@ -652,29 +652,29 @@ export function StatsHubClient({
               </div>
             )}
           </div>
-          <div className="mt-1 text-[10px] text-slate-500">
+          <div className="mt-1 text-[10px] text-zinc-500">
             {teamStats.source === "league"
               ? "From synced league table"
               : "Finalized Touchline matchdays"}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
             <span>Goals & Clean Sheets</span>
-            <Flame className="h-4 w-4 text-amber-400" />
+            <Flame className="h-4 w-4 text-zinc-400" />
           </div>
           <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
             {teamStats.gf}{" "}
-            <span className="text-sm font-medium text-slate-400">GF</span> /{" "}
+            <span className="text-sm font-medium text-zinc-400">GF</span> /{" "}
             {teamStats.ga}{" "}
-            <span className="text-sm font-medium text-slate-400">GA</span>
+            <span className="text-sm font-medium text-zinc-400">GA</span>
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-1 font-sans text-xs tabular-nums text-zinc-400">
             GD:{" "}
             <strong
               className={
-                teamStats.gd >= 0 ? "text-emerald-400" : "text-rose-400"
+                teamStats.gd >= 0 ? "text-emerald-500" : "text-red-500"
               }
             >
               {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
@@ -682,58 +682,58 @@ export function StatsHubClient({
             • {teamStats.cleanSheets} Clean Sheet
             {teamStats.cleanSheets === 1 ? "" : "s"}
           </div>
-          <div className="mt-1 text-[10px] text-slate-500">
+          <div className="mt-1 text-[10px] text-zinc-500">
             {teamStats.source === "league"
               ? "GF/GA from synced table • CS from matchdays"
               : "Finalized Touchline matchdays"}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
             <span>Home vs Away & Discipline</span>
-            <Shield className="h-4 w-4 text-sky-400" />
+            <Shield className="h-4 w-4 text-zinc-400" />
           </div>
           <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
             Home: {teamStats.homeW}W / {teamStats.homeP}P • Away:{" "}
             {teamStats.awayW}W / {teamStats.awayP}P
           </div>
           <div className="mt-1.5 flex items-center gap-2.5 font-sans text-xs tabular-nums">
-            <span className="font-bold text-amber-300">
+            <span className="font-bold text-zinc-200">
               🟨 {totalDiscipline.y}
             </span>
             {statConfig.cards &&
               (teamFormat !== "FIVE_A_SIDE" || totalDiscipline.sb > 0) && (
-                <span className="font-bold text-purple-300">
+                <span className="font-bold text-zinc-300">
                   ⏱️ {totalDiscipline.sb} Sin-Bin
                 </span>
               )}
-            <span className="font-bold text-rose-400">
+            <span className="font-bold text-red-500">
               🟥 {totalDiscipline.r}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
             <span>League Standing</span>
-            <Award className="h-4 w-4 text-team-text" />
+            <Award className="h-4 w-4 text-zinc-400" />
           </div>
           {leaguePositionSummary ? (
             <>
-              <div className="mt-2 text-2xl font-black text-white">
+              <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
                 #{leaguePositionSummary.position}{" "}
-                <span className="text-sm font-semibold text-team-text">
+                <span className="text-sm font-semibold text-zinc-400">
                   ({leaguePositionSummary.points} pts)
                 </span>
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
+              <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
                 <span className="truncate">
                   {leaguePositionSummary.competitionName}
                 </span>
                 <Link
                   href={`/teams/${teamSlug}/league`}
-                  className="shrink-0 font-bold text-team-text hover:underline"
+                  className="shrink-0 font-bold text-white hover:underline"
                 >
                   Table →
                 </Link>
@@ -741,10 +741,10 @@ export function StatsHubClient({
             </>
           ) : (
             <div className="mt-2">
-              <p className="text-xs text-slate-400">No table synced yet.</p>
+              <p className="text-xs text-zinc-400">No table synced yet.</p>
               <Link
                 href={`/teams/${teamSlug}/league`}
-                className="mt-2 inline-block text-xs font-bold text-team-text hover:underline"
+                className="mt-2 inline-block text-xs font-bold text-white hover:underline"
               >
                 Sync FA / Goals / Powerleague Table →
               </Link>
@@ -755,14 +755,14 @@ export function StatsHubClient({
 
       {/* Top Performers Podium */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
             ⚽ Golden Boot
           </div>
           <div className="mt-1.5 text-base font-extrabold text-white">
             {topScorer && topScorer.goals > 0 ? topScorer.displayName : "—"}
           </div>
-          <div className="text-xs text-slate-400">
+          <div className="font-sans text-xs tabular-nums text-zinc-400">
             {topScorer && topScorer.goals > 0
               ? `${topScorer.goals} goal${topScorer.goals === 1 ? "" : "s"} in ${
                   topScorer.apps
@@ -771,8 +771,8 @@ export function StatsHubClient({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
             🅰️ Playmaker
           </div>
           <div className="mt-1.5 text-base font-extrabold text-white">
@@ -780,7 +780,7 @@ export function StatsHubClient({
               ? topAssister.displayName
               : "—"}
           </div>
-          <div className="text-xs text-slate-400">
+          <div className="font-sans text-xs tabular-nums text-zinc-400">
             {topAssister && topAssister.assists > 0
               ? `${topAssister.assists} assist${
                   topAssister.assists === 1 ? "" : "s"
@@ -789,29 +789,29 @@ export function StatsHubClient({
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
             🏆 Most MOTM Awards
           </div>
           <div className="mt-1.5 text-base font-extrabold text-white">
             {topMotm && topMotm.motm > 0 ? topMotm.displayName : "—"}
           </div>
-          <div className="text-xs text-slate-400">
+          <div className="font-sans text-xs tabular-nums text-zinc-400">
             {topMotm && topMotm.motm > 0
               ? `${topMotm.motm} MOTM award${topMotm.motm === 1 ? "" : "s"}`
               : "Run Squad MOTM polls after games"}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
-          <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-purple-400">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
+          <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-red-500">
             <Gavel className="h-3 w-3" />
             Fine King
           </div>
           <div className="mt-1.5 text-base font-extrabold text-white">
             {fineKing && fineKing.finesPence > 0 ? fineKing.displayName : "—"}
           </div>
-          <div className="text-xs text-slate-400">
+          <div className="font-sans text-xs tabular-nums text-zinc-400">
             {fineKing && fineKing.finesPence > 0
               ? `${formatPence(fineKing.finesPence)} in fines`
               : "Clean squad so far"}
@@ -820,23 +820,23 @@ export function StatsHubClient({
       </div>
 
       {/* Sortable Position-Aware Squad Stats Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/85">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
+      <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-5 py-4">
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
               Player Statistics Leaderboard
               {posGroupFilter !== "ALL" && (
-                <span className="ml-2 rounded-md bg-team-accent/20 px-2 py-0.5 text-xs font-bold text-team-text">
+                <span className="ml-2 rounded-sm bg-white/[0.1] px-2 py-0.5 font-sans text-xs font-bold text-white">
                   Playing {posGroupFilter}
                 </span>
               )}
               {slotFilter !== "ALL" && (
-                <span className="ml-2 rounded-md bg-team-accent/20 px-2 py-0.5 text-xs font-bold text-team-text">
+                <span className="ml-2 rounded-sm bg-white/[0.1] px-2 py-0.5 font-sans text-xs font-bold text-white">
                   Slot: {slotFilter}
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-zinc-400">
               Click any column header to sort — broken down by exact finalized
               match positions played.
             </p>
@@ -850,11 +850,11 @@ export function StatsHubClient({
               playerRows.some((p) => p.slotsPlayed.length > 0);
             return (
               <table
-                className={`w-full text-left text-xs ${
+                className={`w-full text-left text-xs tabular-nums ${
                   showPositionsColumn ? "min-w-[540px]" : ""
                 }`}
               >
-                <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+                <thead className="border-b border-white/[0.08] bg-[#050507] text-[11px] uppercase tracking-wider text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Player</th>
                     {showPositionsColumn && (
@@ -923,7 +923,7 @@ export function StatsHubClient({
                     <button
                       type="button"
                       onClick={() => setSortBy("motm")}
-                      className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300"
+                      className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
                     >
                       MOTM <ArrowUpDown className="h-3 w-3" />
                     </button>
@@ -936,14 +936,14 @@ export function StatsHubClient({
                   <button
                     type="button"
                     onClick={() => setSortBy("fines")}
-                    className="inline-flex items-center gap-1 text-purple-300 hover:text-purple-200"
+                    className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
                   >
                     Fines <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-white/[0.08]">
               {playerRows.length === 0 ? (
                 <tr>
                   <td
@@ -958,7 +958,7 @@ export function StatsHubClient({
                       (statConfig.motm ? 1 : 0) +
                       (statConfig.cards ? 1 : 0)
                     }
-                    className="px-4 py-8 text-center text-slate-400"
+                    className="px-4 py-8 text-center text-zinc-500"
                   >
                     No appearances recorded for this filter yet.
                   </td>
@@ -967,7 +967,7 @@ export function StatsHubClient({
                 playerRows.map((p) => (
                   <tr
                     key={p.id}
-                    className="transition hover:bg-slate-800/40"
+                    className="transition hover:bg-white/[0.03]"
                   >
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
@@ -982,7 +982,7 @@ export function StatsHubClient({
                           <div className="font-bold text-white">
                             {p.displayName}
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-zinc-500">
                             Pref: {p.preferredSlot}
                           </div>
                         </div>
@@ -995,14 +995,14 @@ export function StatsHubClient({
                             {p.slotsPlayed.map((sp) => (
                               <span
                                 key={sp}
-                                className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text"
+                                className="rounded-sm border border-white/[0.08] bg-[#050507] px-1.5 py-0.5 text-[10px] font-bold text-zinc-300"
                               >
                                 {sp}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-zinc-600">—</span>
                         )}
                       </td>
                     )}
@@ -1010,24 +1010,24 @@ export function StatsHubClient({
                       <td className="px-3 py-2.5 text-center font-bold text-white">
                         {p.apps}
                         {statConfig.starterSub && p.subs > 0 && (
-                          <span className="ml-1 text-[10px] font-normal text-slate-400">
+                          <span className="ml-1 text-[10px] font-normal text-zinc-400">
                             ({p.starts}+{p.subs})
                           </span>
                         )}
                       </td>
                     )}
                     {statConfig.minutes && (
-                      <td className="px-3 py-2.5 text-center text-slate-300">
+                      <td className="px-3 py-2.5 text-center text-zinc-300">
                         {p.mins}&apos;
                       </td>
                     )}
                     {statConfig.goals && (
-                      <td className="px-3 py-2.5 text-center text-sm font-black text-emerald-400">
+                      <td className="px-3 py-2.5 text-center text-sm font-black text-emerald-500">
                         {p.goals}
                       </td>
                     )}
                     {statConfig.assists && (
-                      <td className="px-3 py-2.5 text-center text-sm font-bold text-sky-400">
+                      <td className="px-3 py-2.5 text-center text-sm font-bold text-white">
                         {p.assists}
                       </td>
                     )}
@@ -1037,23 +1037,23 @@ export function StatsHubClient({
                       </td>
                     )}
                     {statConfig.cleanSheets && (
-                      <td className="px-3 py-2.5 text-center text-slate-300">
+                      <td className="px-3 py-2.5 text-center text-zinc-300">
                         {p.cs}
                       </td>
                     )}
                     {statConfig.motm && (
-                      <td className="px-3 py-2.5 text-center font-black text-amber-400">
+                      <td className="px-3 py-2.5 text-center font-black text-white">
                         {p.motm}
                       </td>
                     )}
                     {statConfig.cards && (
                       <td className="px-3 py-2.5 text-center text-[11px]">
-                        <span className="text-amber-300">{p.yellows}</span> /{" "}
-                        <span className="text-purple-300">{p.sinBins}</span> /{" "}
-                        <span className="text-rose-400">{p.reds}</span>
+                        <span className="text-zinc-300">{p.yellows}</span> /{" "}
+                        <span className="text-zinc-400">{p.sinBins}</span> /{" "}
+                        <span className="text-red-500">{p.reds}</span>
                       </td>
                     )}
-                    <td className="px-4 py-2.5 text-right font-bold text-purple-300">
+                    <td className="px-4 py-2.5 text-right font-bold text-zinc-200">
                       {formatPence(p.finesPence)}
                     </td>
                   </tr>
@@ -1068,21 +1068,21 @@ export function StatsHubClient({
 
       {/* Customize Stats Modal (Manager Only) */}
       {customizeOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-slate-800 bg-slate-950 p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg border border-white/[0.08] bg-[#111114] p-5 sm:max-w-md sm:rounded-lg sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div>
-                <h2 className="text-base font-bold text-white">
+                <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                   Customize Tracked Stats
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-zinc-400">
                   Choose which stat columns appear on your leaderboard
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCustomizeOpen(false)}
-                className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-white"
+                className="rounded-md border border-white/[0.12] bg-[#050507] p-2 text-zinc-400 hover:text-white"
                 aria-label="Close"
               >
                 <X className="h-4 w-4" />
@@ -1090,14 +1090,14 @@ export function StatsHubClient({
             </div>
 
             {configError && (
-              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <div className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
                 {configError}
               </div>
             )}
 
             <form onSubmit={handleSaveConfig} className="mt-4 space-y-4">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Quick Presets
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -1106,10 +1106,10 @@ export function StatsHubClient({
                     onClick={() =>
                       setDraftConfig({ ...FIVE_A_SIDE_SIMPLE_STAT_CONFIG })
                     }
-                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-left text-xs font-bold text-white transition hover:border-[#3B82F6]/60"
+                    className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
                   >
                     <div>5-a-side Simple</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-slate-400">
+                    <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
                       Apps, Goals, MOTM
                     </div>
                   </button>
@@ -1118,10 +1118,10 @@ export function StatsHubClient({
                     onClick={() =>
                       setDraftConfig({ ...DEFAULT_TEAM_STAT_CONFIG })
                     }
-                    className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-left text-xs font-bold text-white transition hover:border-[#3B82F6]/60"
+                    className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
                   >
                     <div>11-a-side Full</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-slate-400">
+                    <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
                       All stats enabled
                     </div>
                   </button>
@@ -1143,7 +1143,7 @@ export function StatsHubClient({
                 ).map(([key, label]) => (
                   <label
                     key={key}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-xs font-semibold text-slate-200"
+                    className="flex cursor-pointer items-center justify-between rounded-md border border-white/[0.08] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-zinc-200"
                   >
                     <span>{label}</span>
                     <input
@@ -1155,7 +1155,7 @@ export function StatsHubClient({
                           [key]: e.target.checked,
                         }))
                       }
-                      className="h-4 w-4 rounded accent-[#3B82F6]"
+                      className="h-4 w-4 rounded accent-white"
                     />
                   </label>
                 ))}
@@ -1165,14 +1165,14 @@ export function StatsHubClient({
                 <button
                   type="button"
                   onClick={() => setCustomizeOpen(false)}
-                  className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                  className="rounded-md border border-white/[0.12] bg-[#111114] px-4 py-2.5 text-xs font-semibold text-white hover:border-white/[0.24]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingConfig}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-5 py-2.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:opacity-60"
                 >
                   <Check className="h-3.5 w-3.5" />
                   {isSavingConfig ? "Saving…" : "Save Preferences"}
@@ -1185,21 +1185,21 @@ export function StatsHubClient({
 
       {/* Simple Adjust Player Stats Modal (No Match Required) */}
       {adjustOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-slate-800 bg-slate-950 p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg border border-white/[0.08] bg-[#111114] p-5 sm:max-w-md sm:rounded-lg sm:p-6">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div>
-                <h2 className="text-base font-bold text-white">
+                <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                   Adjust Player Stats
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-zinc-400">
                   Add or subtract season totals directly — no match needed
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAdjustOpen(false)}
-                className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-white"
+                className="rounded-md border border-white/[0.12] bg-[#050507] p-2 text-zinc-400 hover:text-white"
                 aria-label="Close"
               >
                 <X className="h-4 w-4" />
@@ -1207,14 +1207,14 @@ export function StatsHubClient({
             </div>
 
             {adjustError && (
-              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <div className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
                 {adjustError}
               </div>
             )}
 
             <form onSubmit={handleSaveAdjust} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Player
                 </label>
                 <select
@@ -1223,7 +1223,7 @@ export function StatsHubClient({
                     setAdjustMemberId(e.target.value);
                     setDeltas({});
                   }}
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                  className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-white"
                 >
                   {squad.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1268,26 +1268,26 @@ export function StatsHubClient({
                   return (
                     <div
                       key={key}
-                      className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5"
+                      className="rounded-md border border-white/[0.08] bg-[#050507] p-2.5"
                     >
-                      <div className="text-[11px] font-semibold text-slate-400">
+                      <div className="text-[11px] font-semibold text-zinc-400">
                         {label}
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-1.5">
                         <button
                           type="button"
                           onClick={() => stepDelta(key, -step)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-sm font-bold text-slate-300 hover:bg-slate-800"
+                          className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
                         >
                           -{step > 1 ? step : ""}
                         </button>
                         <span
-                          className={`min-w-[2.2rem] text-center text-sm font-black ${
+                          className={`min-w-[2.2rem] text-center font-sans text-sm font-black tabular-nums ${
                             delta > 0
-                              ? "text-emerald-400"
+                              ? "text-emerald-500"
                               : delta < 0
-                              ? "text-rose-400"
-                              : "text-slate-400"
+                              ? "text-red-500"
+                              : "text-zinc-400"
                           }`}
                         >
                           {delta > 0 ? `+${delta}` : delta}
@@ -1295,7 +1295,7 @@ export function StatsHubClient({
                         <button
                           type="button"
                           onClick={() => stepDelta(key, step)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-sm font-bold text-slate-300 hover:bg-slate-800"
+                          className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
                         >
                           +{step > 1 ? step : ""}
                         </button>
@@ -1309,14 +1309,14 @@ export function StatsHubClient({
                 <button
                   type="button"
                   onClick={() => setAdjustOpen(false)}
-                  className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                  className="rounded-md border border-white/[0.12] bg-[#111114] px-4 py-2.5 text-xs font-semibold text-white hover:border-white/[0.24]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingAdjust}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-5 py-2.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:opacity-60"
                 >
                   <Check className="h-3.5 w-3.5" />
                   {isSavingAdjust ? "Applying…" : "Apply Adjustments"}

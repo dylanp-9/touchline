@@ -528,7 +528,7 @@ export function LeagueHubClient({
   return (
     <div className="space-y-6">
       {/* Top Bar: Competition Picker & Auto-Sync Status */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/85 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#111114] p-4">
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={activeComp.id}
@@ -585,7 +585,7 @@ export function LeagueHubClient({
       </div>
 
       {/* Live League Standings Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/85">
+      <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-4 sm:px-5">
           <div>
             <h2 className="text-base font-extrabold text-white">
@@ -779,7 +779,7 @@ export function LeagueHubClient({
 
       {/* Latest Division Results & Rival Scores */}
       {activeComp.divisionResults.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/85 p-5">
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-team-text" />
             <h3 className="text-base font-extrabold text-white">
@@ -855,7 +855,7 @@ export function LeagueHubClient({
           onClick={() => setShowSyncStudio(false)}
         >
           <div
-            className="relative max-h-[90vh] w-full max-w-4xl space-y-5 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl sm:p-6"
+            className="relative max-h-[90vh] w-full max-w-4xl space-y-5 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#111114] p-5 shadow-2xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -1187,7 +1187,7 @@ export function LeagueHubClient({
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2">
                   <KeyRound className="h-4 w-4 shrink-0 text-amber-400" />
                   <span className="text-xs text-slate-400">Sync API Key:</span>
                   <code className="truncate font-mono text-xs font-bold text-emerald-300">
@@ -1225,7 +1225,7 @@ export function LeagueHubClient({
                 </div>
               </div>
 
-              <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-3.5 font-mono text-[11px] leading-relaxed text-slate-300">
+              <pre className="overflow-x-auto rounded-xl border border-white/[0.08] bg-[#111114] p-3.5 font-mono text-[11px] leading-relaxed text-slate-300">
                 {sampleCurlSnippet}
               </pre>
             </div>

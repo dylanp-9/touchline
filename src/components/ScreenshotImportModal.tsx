@@ -435,7 +435,7 @@ export function ScreenshotImportModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114] shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -518,7 +518,7 @@ export function ScreenshotImportModal({
               if (f) handleIncomingFile(f);
             }}
             onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition ${
+            className={`cursor-pointer rounded-lg border-2 border-dashed p-5 text-center transition ${
               isDragging
                 ? "border-team-accent bg-team-accent/10"
                 : "border-slate-700 bg-slate-950/60 hover:border-slate-500"
@@ -645,7 +645,7 @@ export function ScreenshotImportModal({
               <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
                 {mode === "league_table" && (
                   <table className="w-full min-w-[700px] text-left text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/80 text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
                       <tr>
                         <th className="w-8 px-2 py-2 text-center">#</th>
                         <th className="px-2 py-2">Team Name</th>
@@ -679,7 +679,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           {(
@@ -706,7 +706,7 @@ export function ScreenshotImportModal({
                                     )
                                   );
                                 }}
-                                className="w-full rounded-md border border-slate-800 bg-slate-900 px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                                className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
                               />
                             </td>
                           ))}
@@ -729,7 +729,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-1.5 py-1 text-center text-xs uppercase tracking-wider text-white placeholder:text-slate-600 focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs uppercase tracking-wider text-white placeholder:text-slate-600 focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -754,7 +754,7 @@ export function ScreenshotImportModal({
 
                 {mode === "fixtures" && (
                   <table className="w-full min-w-[640px] text-left text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/80 text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
                       <tr>
                         <th className="w-36 px-2 py-2">Date</th>
                         <th className="w-24 px-2 py-2">Time</th>
@@ -780,7 +780,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -796,7 +796,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -811,7 +811,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -846,7 +846,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -871,7 +871,7 @@ export function ScreenshotImportModal({
 
                 {mode === "results" && (
                   <table className="w-full min-w-[660px] text-left text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/80 text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
                       <tr>
                         <th className="w-32 px-2 py-2">Date</th>
                         <th className="px-2 py-2">Opponent</th>
@@ -898,7 +898,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -913,7 +913,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -932,7 +932,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -951,7 +951,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -986,7 +986,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
