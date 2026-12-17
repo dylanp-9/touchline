@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Trophy,
@@ -144,15 +144,49 @@ export function StatsHubClient({
     form: string | null;
   } | null;
 }) {
-  const [seasonFilter, setSeasonFilter] = useState<string>(
-    defaultSeasonId ?? "ALL_TIME"
-  );
+  const isSmallSided =
+    teamFormat === "FIVE_A_SIDE" || teamFormat === "SEVEN_A_SIDE";
+  const defaultSeason = defaultSeasonId ?? "ALL_TIME";
+
+  const [seasonFilter, setSeasonFilter] = useState<string>(defaultSeason);
   const [compFilter, setCompFilter] = useState<"ALL" | CompetitionType>("ALL");
   const [posGroupFilter, setPosGroupFilter] = useState<"ALL" | PositionGroup>(
     "ALL"
   );
   const [slotFilter, setSlotFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<SortKey>("goals");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(e.target as Node)
+      ) {
+        setFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [filterOpen]);
+
+  const activeFilterCount =
+    (seasonFilter !== defaultSeason ? 1 : 0) +
+    (compFilter !== "ALL" ? 1 : 0) +
+    (posGroupFilter !== "ALL" ? 1 : 0) +
+    (slotFilter !== "ALL" ? 1 : 0);
+
+  const formatPlayerPosition = (slot: string, group: PositionGroup) =>
+    isSmallSided ? (slot === "Unassigned" ? "Unassigned" : group) : slot;
 
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [draftConfig, setDraftConfig] = useState<TeamStatConfig>(statConfig);
@@ -514,148 +548,189 @@ export function StatsHubClient({
     (a, b) => b.finesPence - a.finesPence
   )[0];
 
+  const onlyGdTracked =
+    teamStats.gf === 0 &&
+    teamStats.ga === 0 &&
+    teamStats.played > 0 &&
+    teamStats.gd !== 0;
+
   return (
     <div className="space-y-6">
-      {/* Multi-Axis Filter Bar: Season + Competition + Position Group + Exact Slot */}
-      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
-              <Filter className="h-3.5 w-3.5" />
-              Filters
-            </div>
-
-            <select
-              value={seasonFilter}
-              onChange={(e) => setSeasonFilter(e.target.value)}
-              aria-label="Filter by season"
-              className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <option value="ALL_TIME">All-Time Club Records</option>
-              {seasons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={compFilter}
-              onChange={(e) =>
-                setCompFilter(e.target.value as "ALL" | CompetitionType)
-              }
-              aria-label="Filter by competition"
-              className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <option value="ALL">All Competitions</option>
-              <option value="LEAGUE">League Only</option>
-              <option value="CUP">Cup Only</option>
-              <option value="FRIENDLY">Friendlies Only</option>
-            </select>
-
-            {teamFormat !== "FIVE_A_SIDE" && availableSlots.length > 0 && (
-              <select
-                value={slotFilter}
-                onChange={(e) => setSlotFilter(e.target.value)}
-                aria-label="Filter by exact slot played"
-                className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                <option value="ALL">All Exact Slots</option>
-                {availableSlots.map((sl) => (
-                  <option key={sl} value={sl}>
-                    Slot: {sl}
-                  </option>
-                ))}
-              </select>
+      {/* Compact Action Row: Collapsible Filter Popover + Customize + Adjust Stats */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div ref={filterPopoverRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((o) => !o)}
+            aria-expanded={filterOpen}
+            aria-haspopup="true"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold tracking-tight transition ${
+              activeFilterCount > 0
+                ? "border-white/[0.24] bg-[#111114] text-white"
+                : "border-white/[0.12] bg-[#111114] text-zinc-300 hover:border-white/[0.24] hover:text-white"
+            }`}
+          >
+            <Filter className="h-3.5 w-3.5" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="num rounded-sm bg-white px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-black">
+                {activeFilterCount}
+              </span>
             )}
-          </div>
+          </button>
 
-          {/* Position Group Pills (Rule #2!) + Log Stats */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((grp) => (
-                <button
-                  key={grp}
-                  type="button"
-                  onClick={() => {
-                    setPosGroupFilter(grp);
-                    setSlotFilter("ALL");
-                  }}
-                  className={`rounded-md px-2.5 py-1 text-xs font-bold tracking-tight transition ${
-                    posGroupFilter === grp
-                      ? "bg-white text-black"
-                      : "border border-white/[0.12] bg-[#050507] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {grp === "ALL" ? "All Pos" : grp}
-                </button>
-              ))}
-            </div>
-
-            {canManage && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={openCustomizeModal}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white/[0.24]"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Customize Stats
-                </button>
-                {squad.length > 0 && (
+          {filterOpen && (
+            <div className="absolute left-0 top-full z-[60] mt-2 w-72 rounded-lg border border-white/[0.1] bg-[#111114] p-3.5 shadow-2xl sm:w-80">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Filter Stats
+                </span>
+                {activeFilterCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => openAdjustModal()}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-1.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200"
+                    onClick={() => {
+                      setSeasonFilter(defaultSeason);
+                      setCompFilter("ALL");
+                      setPosGroupFilter("ALL");
+                      setSlotFilter("ALL");
+                    }}
+                    className="text-[11px] font-semibold text-zinc-400 transition hover:text-white"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    Adjust Player Stats
+                    Clear
                   </button>
                 )}
               </div>
+
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Season
+                  </label>
+                  <select
+                    value={seasonFilter}
+                    onChange={(e) => setSeasonFilter(e.target.value)}
+                    aria-label="Filter by season"
+                    className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <option value="ALL_TIME">All-Time Club Records</option>
+                    {seasons.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Competition
+                  </label>
+                  <select
+                    value={compFilter}
+                    onChange={(e) =>
+                      setCompFilter(e.target.value as "ALL" | CompetitionType)
+                    }
+                    aria-label="Filter by competition"
+                    className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <option value="ALL">All Competitions</option>
+                    <option value="LEAGUE">League Only</option>
+                    <option value="CUP">Cup Only</option>
+                    <option value="FRIENDLY">Friendlies Only</option>
+                  </select>
+                </div>
+
+                {teamFormat !== "FIVE_A_SIDE" && availableSlots.length > 0 && (
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Exact Slot
+                    </label>
+                    <select
+                      value={slotFilter}
+                      onChange={(e) => setSlotFilter(e.target.value)}
+                      aria-label="Filter by exact slot played"
+                      className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <option value="ALL">All Exact Slots</option>
+                      {availableSlots.map((sl) => (
+                        <option key={sl} value={sl}>
+                          Slot: {sl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Position
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map(
+                      (grp) => (
+                        <button
+                          key={grp}
+                          type="button"
+                          onClick={() => {
+                            setPosGroupFilter(grp);
+                            setSlotFilter("ALL");
+                          }}
+                          className={`rounded-md px-2.5 py-1 text-xs font-bold tracking-tight transition ${
+                            posGroupFilter === grp
+                              ? "bg-white text-black"
+                              : "border border-white/[0.12] bg-[#050507] text-zinc-400 hover:text-white"
+                          }`}
+                        >
+                          {grp === "ALL" ? "All Pos" : grp}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {canManage && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openCustomizeModal}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white/[0.24]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Customize
+            </button>
+            {squad.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openAdjustModal()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Adjust Stats
+              </button>
             )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Team Performance KPI Cards */}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08] lg:grid-cols-4">
         <div className="bg-[#111114] p-4 sm:p-5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>Record (P / W / D / L)</span>
+            <span>Record</span>
             <Trophy className="h-4 w-4 text-zinc-400" />
           </div>
-          <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
-            {teamStats.played}P · {teamStats.won}W {teamStats.drawn}D{" "}
-            {teamStats.lost}L
+          <div className="mt-2 whitespace-nowrap font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+            {teamStats.won}W · {teamStats.drawn}D · {teamStats.lost}L
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 font-sans text-xs tabular-nums text-zinc-400">
+          <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+            {teamStats.played} Played ·{" "}
             <span className="font-bold text-emerald-500">
-              {teamStats.winPct}% Win Rate
+              {teamStats.winPct}% Win
             </span>
-            {teamStats.form.length > 0 && (
-              <div className="flex items-center gap-0.5">
-                {teamStats.form.map((res, i) => (
-                  <span
-                    key={i}
-                    className={`flex h-4 w-4 items-center justify-center rounded-[2px] text-[9px] font-black ${
-                      res === "W"
-                        ? "bg-emerald-500 text-black"
-                        : res === "D"
-                        ? "bg-zinc-700 text-white"
-                        : "bg-[#EF4444] text-white"
-                    }`}
-                  >
-                    {res}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="mt-1 text-[10px] text-zinc-500">
-            {teamStats.source === "league"
-              ? "From synced league table"
-              : "Finalized Touchline matchdays"}
           </div>
         </div>
 
@@ -664,43 +739,93 @@ export function StatsHubClient({
             <span>Goals & Clean Sheets</span>
             <Flame className="h-4 w-4 text-zinc-400" />
           </div>
-          <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
-            {teamStats.gf}{" "}
-            <span className="text-sm font-medium text-zinc-400">GF</span> /{" "}
-            {teamStats.ga}{" "}
-            <span className="text-sm font-medium text-zinc-400">GA</span>
-          </div>
-          <div className="mt-1 font-sans text-xs tabular-nums text-zinc-400">
-            GD:{" "}
-            <strong
-              className={
-                teamStats.gd >= 0 ? "text-emerald-500" : "text-[#EF4444]"
-              }
-            >
-              {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
-            </strong>{" "}
-            · {teamStats.cleanSheets} Clean Sheet
-            {teamStats.cleanSheets === 1 ? "" : "s"}
-          </div>
-          <div className="mt-1 text-[10px] text-zinc-500">
-            {teamStats.source === "league"
-              ? "GF/GA from synced table · CS from matchdays"
-              : "Finalized Touchline matchdays"}
-          </div>
+          {onlyGdTracked ? (
+            <>
+              <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+                GD:{" "}
+                <span
+                  className={
+                    teamStats.gd >= 0 ? "text-emerald-500" : "text-[#EF4444]"
+                  }
+                >
+                  {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
+                </span>
+              </div>
+              <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+                {teamStats.cleanSheets} Clean Sheet
+                {teamStats.cleanSheets === 1 ? "" : "s"}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+                {teamStats.gf}{" "}
+                <span className="text-sm font-medium text-zinc-400">GF</span> /{" "}
+                {teamStats.ga}{" "}
+                <span className="text-sm font-medium text-zinc-400">GA</span>
+              </div>
+              <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+                GD:{" "}
+                <strong
+                  className={
+                    teamStats.gd >= 0 ? "text-emerald-500" : "text-[#EF4444]"
+                  }
+                >
+                  {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
+                </strong>{" "}
+                · {teamStats.cleanSheets} Clean Sheet
+                {teamStats.cleanSheets === 1 ? "" : "s"}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="bg-[#111114] p-4 sm:p-5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>Home vs Away & Discipline</span>
+            <span>
+              {isSmallSided ? "Goals/Game & Form" : "Home vs Away & Discipline"}
+            </span>
             <Shield className="h-4 w-4 text-zinc-400" />
           </div>
-          <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
-            Home: {teamStats.homeW}W / {teamStats.homeP}P · Away:{" "}
-            {teamStats.awayW}W / {teamStats.awayP}P
-          </div>
+          {isSmallSided ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="font-sans text-sm font-bold tabular-nums text-white">
+                {teamStats.played > 0
+                  ? onlyGdTracked
+                    ? `${
+                        teamStats.gd / teamStats.played > 0 ? "+" : ""
+                      }${(teamStats.gd / teamStats.played).toFixed(1)} GD/g`
+                    : `${(teamStats.gf / teamStats.played).toFixed(1)} GF/g`
+                  : "0.0 GF/g"}
+              </span>
+              {teamStats.form.length > 0 && (
+                <div className="flex items-center gap-1" aria-label="Recent form">
+                  {teamStats.form.map((res, i) => (
+                    <span
+                      key={i}
+                      className={`flex h-4 w-4 items-center justify-center rounded-[2px] text-[9px] font-black ${
+                        res === "W"
+                          ? "bg-emerald-500 text-black"
+                          : res === "D"
+                          ? "bg-amber-400 text-black"
+                          : "bg-[#EF4444] text-white"
+                      }`}
+                    >
+                      {res}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
+              Home: {teamStats.homeW}W / {teamStats.homeP}P · Away:{" "}
+              {teamStats.awayW}W / {teamStats.awayP}P
+            </div>
+          )}
           <div className="mt-1.5 flex items-center gap-2.5 font-sans text-xs tabular-nums">
             <span className="inline-flex items-center gap-1 font-bold text-zinc-200">
-              <span className="inline-block h-2.5 w-2 rounded-[1px] bg-zinc-300" />
+              <span className="inline-block h-2.5 w-2 rounded-[1px] bg-amber-400" />
               {totalDiscipline.y} YC
             </span>
             {statConfig.cards &&
@@ -981,7 +1106,11 @@ export function StatsHubClient({
                             {p.displayName}
                           </div>
                           <div className="text-[10px] text-zinc-500">
-                            Pref: {p.preferredSlot}
+                            Pref:{" "}
+                            {formatPlayerPosition(
+                              p.preferredSlot,
+                              p.preferredGroup
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1247,7 +1376,12 @@ export function StatsHubClient({
                     {squad.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.shirtNumber ? `#${m.shirtNumber} ` : ""}
-                        {m.displayName} ({m.preferredSlot})
+                        {m.displayName} (
+                        {formatPlayerPosition(
+                          m.preferredSlot,
+                          m.preferredGroup
+                        )}
+                        )
                       </option>
                     ))}
                   </select>

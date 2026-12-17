@@ -27,6 +27,7 @@ import {
   Rows3,
   LayoutList,
   BadgeCheck,
+  Filter,
 } from "lucide-react";
 import {
   addSquadMemberAction,
@@ -167,9 +168,32 @@ export function SquadRosterManager({
   const [filterTab, setFilterTab] = useState<
     "ALL" | "GK" | "DEF" | "MID" | "FWD" | "GUEST" | "UNCLAIMED" | "PENDING"
   >("ALL");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"compact" | "detailed">("compact");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(e.target as Node)
+      ) {
+        setFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [filterOpen]);
   const [resetLinkByMember, setResetLinkByMember] = useState<
     Record<string, string>
   >({});
@@ -822,54 +846,167 @@ export function SquadRosterManager({
         </div>
       )}
 
-      {/* Filter Bar & View Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["ALL", `All (${optimisticMembers.length})`],
-              ...(pendingMembers.length > 0
-                ? [
-                    [
-                      "PENDING",
-                      `Pending (${pendingMembers.length})`,
-                    ] as const,
-                  ]
-                : []),
-              ["GK", "GK"],
-              ["DEF", "DEF"],
-              ["MID", "MID"],
-              ["FWD", "FWD"],
-              [
-                "UNCLAIMED",
-                `Unclaimed (${
-                  optimisticMembers.filter(
-                    (m) => m.memberType === "SQUAD" && m.userId === null
-                  ).length
-                })`,
-              ],
-              [
-                "GUEST",
-                `Guests / Ringers (${
-                  optimisticMembers.filter((m) => m.memberType === "GUEST")
-                    .length
-                })`,
-              ],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilterTab(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-bold tracking-tight transition ${
-                filterTab === key
-                  ? "bg-white text-black"
-                  : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-white/[0.2]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      {/* Filter Popover & View Switcher */}
+      <div className="flex items-center justify-between gap-2">
+        <div ref={filterPopoverRef} className="relative">
+          {(() => {
+            const activeFilterLabel =
+              filterTab === "ALL"
+                ? null
+                : filterTab === "UNCLAIMED"
+                ? "Unclaimed"
+                : filterTab === "GUEST"
+                ? "Guests"
+                : filterTab === "PENDING"
+                ? "Pending"
+                : filterTab;
+            const unclaimedTabCount = optimisticMembers.filter(
+              (m) => m.memberType === "SQUAD" && m.userId === null
+            ).length;
+            const guestTabCount = optimisticMembers.filter(
+              (m) => m.memberType === "GUEST"
+            ).length;
+
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen((o) => !o)}
+                  aria-expanded={filterOpen}
+                  aria-haspopup="true"
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold tracking-tight transition ${
+                    activeFilterLabel
+                      ? "border-white/[0.24] bg-[#111114] text-white"
+                      : "border-white/[0.08] bg-[#111114] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                  }`}
+                >
+                  <Filter className="h-3.5 w-3.5" />
+                  <span>Filter</span>
+                  {activeFilterLabel && (
+                    <span className="rounded-sm bg-white px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-black">
+                      {activeFilterLabel}
+                    </span>
+                  )}
+                </button>
+
+                {filterOpen && (
+                  <div className="absolute left-0 top-full z-[60] mt-2 w-64 rounded-lg border border-white/[0.1] bg-[#111114] p-3 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                        Filter Squad
+                      </span>
+                      {filterTab !== "ALL" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterTab("ALL");
+                            setFilterOpen(false);
+                          }}
+                          className="text-[11px] font-semibold text-zinc-400 transition hover:text-white"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Position
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            ["ALL", `All (${optimisticMembers.length})`],
+                            ["GK", "GK"],
+                            ["DEF", "DEF"],
+                            ["MID", "MID"],
+                            ["FWD", "FWD"],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setFilterTab(key);
+                              setFilterOpen(false);
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-xs font-bold tracking-tight transition ${
+                              filterTab === key
+                                ? "bg-white text-black"
+                                : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 border-t border-white/[0.08] pt-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Status
+                      </div>
+                      <div className="mt-1.5 flex flex-col gap-1">
+                        {pendingMembers.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFilterTab("PENDING");
+                              setFilterOpen(false);
+                            }}
+                            className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
+                              filterTab === "PENDING"
+                                ? "bg-white text-black"
+                                : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                            }`}
+                          >
+                            <span>Pending Approvals</span>
+                            <span className="num text-[11px] opacity-75">
+                              {pendingMembers.length}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterTab("UNCLAIMED");
+                            setFilterOpen(false);
+                          }}
+                          className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
+                            filterTab === "UNCLAIMED"
+                              ? "bg-white text-black"
+                              : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                          }`}
+                        >
+                          <span>Unclaimed</span>
+                          <span className="num text-[11px] opacity-75">
+                            {unclaimedTabCount}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterTab("GUEST");
+                            setFilterOpen(false);
+                          }}
+                          className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
+                            filterTab === "GUEST"
+                              ? "bg-white text-black"
+                              : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                          }`}
+                        >
+                          <span>Guests / Ringers</span>
+                          <span className="num text-[11px] opacity-75">
+                            {guestTabCount}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <div
