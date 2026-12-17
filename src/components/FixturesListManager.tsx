@@ -8,15 +8,13 @@ import {
   MapPin,
   Clock,
   Users,
-  ArrowRight,
-  Eye,
-  Lock,
-  CheckCircle2,
+  ChevronRight,
   X,
   Trash2,
   ClipboardList,
   Camera,
 } from "lucide-react";
+import { MATCH_FORMATS } from "@/lib/formats";
 import { ScreenshotImportModal } from "@/components/ScreenshotImportModal";
 import {
   createFixtureAction,
@@ -34,6 +32,7 @@ import type {
   FixtureStatus,
   FixtureVenueType,
   LineupVisibility,
+  MatchFormat,
 } from "@prisma/client";
 
 export interface CompetitionOption {
@@ -68,6 +67,7 @@ export function FixturesListManager({
   teamId,
   teamSlug,
   teamName,
+  teamFormat,
   defaultVenue,
   defaultDurationMins,
   competitions,
@@ -79,6 +79,7 @@ export function FixturesListManager({
   teamId: string;
   teamSlug: string;
   teamName: string;
+  teamFormat: MatchFormat;
   defaultVenue: string | null;
   defaultDurationMins: number;
   competitions: CompetitionOption[];
@@ -87,6 +88,7 @@ export function FixturesListManager({
   statConfig: TeamStatConfig;
   canManage: boolean;
 }) {
+  const isSmallSided = MATCH_FORMATS[teamFormat].playersOnPitch <= 7;
   const [state, action, isPending] = useActionState(createFixtureAction, null);
   const [showCreate, setShowCreate] = useState(fixtures.length === 0 && canManage);
   const [compMode, setCompMode] = useState<"existing" | "new">(
@@ -412,103 +414,90 @@ export function FixturesListManager({
         ) : (
           upcoming.map((fix) => {
             const ko = new Date(fix.kickoffIso);
+            const rsvpLabel =
+              fix.myRsvp === "AVAILABLE"
+                ? "IN"
+                : fix.myRsvp === "MAYBE"
+                ? "MAYBE"
+                : fix.myRsvp === "UNAVAILABLE"
+                ? "OUT"
+                : null;
+            const rsvpTone =
+              fix.myRsvp === "AVAILABLE"
+                ? "text-emerald-400"
+                : fix.myRsvp === "MAYBE"
+                ? "text-amber-400"
+                : "text-rose-400";
+
             return (
-              <div
+              <Link
                 key={fix.id}
-                className="flex flex-col justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#111114] p-5 transition hover:border-team-accent/40 lg:flex-row lg:items-center"
+                href={`/teams/${teamSlug}/fixtures/${fix.id}`}
+                className="group block rounded-lg border border-white/[0.08] bg-[#111114] p-4 transition hover:border-white/[0.2] sm:p-5"
               >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-md bg-team-accent/15 px-2 py-0.5 font-bold text-team-text">
-                      {fix.competitionName}
+                {/* Micro-metadata row */}
+                <div className="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase tracking-wider">
+                  <span className="truncate text-zinc-400">
+                    {fix.competitionName}
+                    {!isSmallSided ? ` · ${fix.venueType}` : ""}
+                  </span>
+                  {rsvpLabel && (
+                    <span className={`shrink-0 font-bold ${rsvpTone}`}>
+                      {rsvpLabel}
                     </span>
-                    <span className="rounded-md bg-slate-800 px-2 py-0.5 font-semibold text-slate-300">
-                      {fix.venueType}
-                    </span>
-
-                    {fix.status === "SQUAD_SELECTED" && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 font-semibold text-sky-300">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Squad Selected ({fix.selectedCount})
-                      </span>
-                    )}
-
-                    {fix.lineupVisibility === "PUBLISHED" ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
-                        <Eye className="h-3 w-3" />
-                        Lineup Published
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 font-medium text-slate-400">
-                        <Lock className="h-3 w-3" />
-                        Lineup Draft
-                      </span>
-                    )}
-
-                    {fix.myRsvp && (
-                      <span
-                        className={`rounded-md px-2 py-0.5 font-bold ${
-                          fix.myRsvp === "AVAILABLE"
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : fix.myRsvp === "MAYBE"
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-rose-500/20 text-rose-300"
-                        }`}
-                      >
-                        You: {fix.myRsvp}
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="text-lg font-extrabold text-white">
-                    vs {fix.opponent}
-                  </h3>
-
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5 text-team-text" />
-                      {ko.toLocaleDateString("en-GB", {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}{" "}
-                      at{" "}
-                      {ko.toLocaleTimeString("en-GB", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                    {fix.venueName && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-slate-500" />
-                        {fix.venueName}
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/80 pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
-                  <div className="flex items-center gap-2 text-xs">
-                    <Users className="h-4 w-4 text-slate-400" />
-                    <span className="font-bold text-emerald-400">
-                      {fix.availableCount} In
-                    </span>
-                    <span className="text-slate-600">•</span>
-                    <span className="font-semibold text-amber-300">
-                      {fix.maybeCount} Maybe
-                    </span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-rose-400">
-                      {fix.unavailableCount} Out
-                    </span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-slate-400">
-                      {fix.unrepliedCount} Unreplied
-                    </span>
+                {/* Main fixture row */}
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <h3 className="truncate font-display text-xl font-extrabold uppercase tracking-tight text-white">
+                      vs {fix.opponent}
+                    </h3>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                      <span className="inline-flex items-center gap-1.5 text-zinc-300">
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        {ko.toLocaleDateString("en-GB", {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        })}{" "}
+                        ·{" "}
+                        {ko.toLocaleTimeString("en-GB", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      {fix.venueName && (
+                        <span className="inline-flex min-w-0 items-center gap-1 text-zinc-400">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                          <span className="truncate">{fix.venueName}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                      <Users className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                      <span className="font-semibold text-emerald-400">
+                        {fix.availableCount} In
+                      </span>
+                      <span className="text-zinc-600">·</span>
+                      <span className="text-amber-300">
+                        {fix.maybeCount} Maybe
+                      </span>
+                      <span className="text-zinc-600">·</span>
+                      <span className="text-rose-400">
+                        {fix.unavailableCount} Out
+                      </span>
+                      <span className="text-zinc-600">·</span>
+                      <span className="text-zinc-500">
+                        {fix.unrepliedCount} Unreplied
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <AnnounceFixtureButton
                       teamName={teamName}
                       teamSlug={teamSlug}
@@ -519,18 +508,12 @@ export function FixturesListManager({
                       venueName={fix.venueName}
                       fallbackHomeVenue={defaultVenue}
                       kickoffIso={fix.kickoffIso}
+                      variant="icon"
                     />
-
-                    <Link
-                      href={`/teams/${teamSlug}/fixtures/${fix.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow-sm transition hover:opacity-90"
-                    >
-                      RSVP & Pitch Lineup
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    <ChevronRight className="h-4 w-4 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white" />
                   </div>
                 </div>
-              </div>
+              </Link>
             );
           })
         )}
@@ -554,7 +537,8 @@ export function FixturesListManager({
             >
               <div>
                 <div className="text-xs text-slate-400">
-                  {fix.competitionName} • {fix.venueType}
+                  {fix.competitionName}
+                  {!isSmallSided ? ` • ${fix.venueType}` : ""}
                 </div>
                 <div className="mt-0.5 text-base font-bold text-white">
                   vs {fix.opponent}

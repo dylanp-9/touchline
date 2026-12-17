@@ -1066,9 +1066,15 @@ export function StatsHubClient({
 
       {/* Customize Stats Modal (Manager Only) */}
       {customizeOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg border border-white/[0.08] bg-[#111114] p-5 sm:max-w-md sm:rounded-lg sm:p-6">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setCustomizeOpen(false)}
+        >
+          <div
+            className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-lg border border-white/[0.08] bg-[#111114] sm:max-w-md sm:rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-6">
               <div>
                 <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                   Customize Tracked Stats
@@ -1087,79 +1093,84 @@ export function StatsHubClient({
               </button>
             </div>
 
-            {configError && (
-              <div className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-                {configError}
-              </div>
-            )}
+            <form
+              onSubmit={handleSaveConfig}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                {configError && (
+                  <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                    {configError}
+                  </div>
+                )}
 
-            <form onSubmit={handleSaveConfig} className="mt-4 space-y-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Quick Presets
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftConfig({ ...FIVE_A_SIDE_SIMPLE_STAT_CONFIG })
-                    }
-                    className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
-                  >
-                    <div>5-a-side Simple</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
-                      Apps, Goals, MOTM
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftConfig({ ...DEFAULT_TEAM_STAT_CONFIG })
-                    }
-                    className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
-                  >
-                    <div>11-a-side Full</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
-                      All stats enabled
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ["appearances", "Appearances"],
-                    ["goals", "Goals"],
-                    ["assists", "Assists"],
-                    ["cleanSheets", "Clean Sheets"],
-                    ["motm", "MOTM Awards"],
-                    ["minutes", "Minutes"],
-                    ["starterSub", "Starter / Sub"],
-                    ["cards", "Cards & Sin Bins"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label
-                    key={key}
-                    className="flex cursor-pointer items-center justify-between rounded-md border border-white/[0.08] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-zinc-200"
-                  >
-                    <span>{label}</span>
-                    <input
-                      type="checkbox"
-                      checked={draftConfig[key]}
-                      onChange={(e) =>
-                        setDraftConfig((prev) => ({
-                          ...prev,
-                          [key]: e.target.checked,
-                        }))
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Quick Presets
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftConfig({ ...FIVE_A_SIDE_SIMPLE_STAT_CONFIG })
                       }
-                      className="h-4 w-4 rounded accent-white"
-                    />
-                  </label>
-                ))}
+                      className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
+                    >
+                      <div>5-a-side Simple</div>
+                      <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
+                        Apps, Goals, MOTM
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftConfig({ ...DEFAULT_TEAM_STAT_CONFIG })
+                      }
+                      className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-left text-xs font-bold text-white transition hover:border-white/[0.28]"
+                    >
+                      <div>11-a-side Full</div>
+                      <div className="mt-0.5 text-[10px] font-normal text-zinc-400">
+                        All stats enabled
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["appearances", "Appearances"],
+                      ["goals", "Goals"],
+                      ["assists", "Assists"],
+                      ["cleanSheets", "Clean Sheets"],
+                      ["motm", "MOTM Awards"],
+                      ["minutes", "Minutes"],
+                      ["starterSub", "Starter / Sub"],
+                      ["cards", "Cards & Sin Bins"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex cursor-pointer items-center justify-between rounded-md border border-white/[0.08] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-zinc-200"
+                    >
+                      <span>{label}</span>
+                      <input
+                        type="checkbox"
+                        checked={draftConfig[key]}
+                        onChange={(e) =>
+                          setDraftConfig((prev) => ({
+                            ...prev,
+                            [key]: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 rounded accent-white"
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/[0.08] bg-[#111114] px-5 py-3.5 sm:px-6">
                 <button
                   type="button"
                   onClick={() => setCustomizeOpen(false)}
@@ -1183,9 +1194,15 @@ export function StatsHubClient({
 
       {/* Simple Adjust Player Stats Modal (No Match Required) */}
       {adjustOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-lg border border-white/[0.08] bg-[#111114] p-5 sm:max-w-md sm:rounded-lg sm:p-6">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setAdjustOpen(false)}
+        >
+          <div
+            className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-lg border border-white/[0.08] bg-[#111114] sm:max-w-md sm:rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-6">
               <div>
                 <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                   Adjust Player Stats
@@ -1204,106 +1221,111 @@ export function StatsHubClient({
               </button>
             </div>
 
-            {adjustError && (
-              <div className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-                {adjustError}
-              </div>
-            )}
+            <form
+              onSubmit={handleSaveAdjust}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                {adjustError && (
+                  <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                    {adjustError}
+                  </div>
+                )}
 
-            <form onSubmit={handleSaveAdjust} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Player
-                </label>
-                <select
-                  value={adjustMemberId}
-                  onChange={(e) => {
-                    setAdjustMemberId(e.target.value);
-                    setDeltas({});
-                  }}
-                  className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-white"
-                >
-                  {squad.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.shirtNumber ? `#${m.shirtNumber} ` : ""}
-                      {m.displayName} ({m.preferredSlot})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {(
-                  [
-                    statConfig.appearances
-                      ? (["appearances", "Appearances", 1] as const)
-                      : null,
-                    statConfig.goals ? (["goals", "Goals", 1] as const) : null,
-                    statConfig.assists
-                      ? (["assists", "Assists", 1] as const)
-                      : null,
-                    statConfig.cleanSheets
-                      ? (["cleanSheets", "Clean Sheets", 1] as const)
-                      : null,
-                    statConfig.motm ? (["motm", "MOTM", 1] as const) : null,
-                    statConfig.minutes
-                      ? (["minutes", "Minutes", 10] as const)
-                      : null,
-                    statConfig.cards
-                      ? (["yellowCards", "Yellows", 1] as const)
-                      : null,
-                    statConfig.cards
-                      ? (["sinBins", "Sin Bins", 1] as const)
-                      : null,
-                    statConfig.cards
-                      ? (["redCards", "Reds", 1] as const)
-                      : null,
-                  ].filter(Boolean) as Array<
-                    readonly [keyof StatOffsetDeltas, string, number]
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Player
+                  </label>
+                  <select
+                    value={adjustMemberId}
+                    onChange={(e) => {
+                      setAdjustMemberId(e.target.value);
+                      setDeltas({});
+                    }}
+                    className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2.5 text-xs font-semibold text-white"
                   >
-                ).map(([key, label, step]) => {
-                  const delta = deltas[key] ?? 0;
-                  return (
-                    <div
-                      key={key}
-                      className="rounded-md border border-white/[0.08] bg-[#050507] p-2.5"
+                    {squad.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.shirtNumber ? `#${m.shirtNumber} ` : ""}
+                        {m.displayName} ({m.preferredSlot})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      statConfig.appearances
+                        ? (["appearances", "Appearances", 1] as const)
+                        : null,
+                      statConfig.goals ? (["goals", "Goals", 1] as const) : null,
+                      statConfig.assists
+                        ? (["assists", "Assists", 1] as const)
+                        : null,
+                      statConfig.cleanSheets
+                        ? (["cleanSheets", "Clean Sheets", 1] as const)
+                        : null,
+                      statConfig.motm ? (["motm", "MOTM", 1] as const) : null,
+                      statConfig.minutes
+                        ? (["minutes", "Minutes", 10] as const)
+                        : null,
+                      statConfig.cards
+                        ? (["yellowCards", "Yellows", 1] as const)
+                        : null,
+                      statConfig.cards
+                        ? (["sinBins", "Sin Bins", 1] as const)
+                        : null,
+                      statConfig.cards
+                        ? (["redCards", "Reds", 1] as const)
+                        : null,
+                    ].filter(Boolean) as Array<
+                      readonly [keyof StatOffsetDeltas, string, number]
                     >
-                      <div className="text-[11px] font-semibold text-zinc-400">
-                        {label}
+                  ).map(([key, label, step]) => {
+                    const delta = deltas[key] ?? 0;
+                    return (
+                      <div
+                        key={key}
+                        className="rounded-md border border-white/[0.08] bg-[#050507] p-2.5"
+                      >
+                        <div className="text-[11px] font-semibold text-zinc-400">
+                          {label}
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => stepDelta(key, -step)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
+                          >
+                            -{step > 1 ? step : ""}
+                          </button>
+                          <span
+                            className={`min-w-[2.2rem] text-center font-sans text-sm font-black tabular-nums ${
+                              delta > 0
+                                ? "text-emerald-500"
+                                : delta < 0
+                                ? "text-red-500"
+                                : "text-zinc-400"
+                            }`}
+                          >
+                            {delta > 0 ? `+${delta}` : delta}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => stepDelta(key, step)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
+                          >
+                            +{step > 1 ? step : ""}
+                          </button>
+                        </div>
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => stepDelta(key, -step)}
-                          className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
-                        >
-                          -{step > 1 ? step : ""}
-                        </button>
-                        <span
-                          className={`min-w-[2.2rem] text-center font-sans text-sm font-black tabular-nums ${
-                            delta > 0
-                              ? "text-emerald-500"
-                              : delta < 0
-                              ? "text-red-500"
-                              : "text-zinc-400"
-                          }`}
-                        >
-                          {delta > 0 ? `+${delta}` : delta}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => stepDelta(key, step)}
-                          className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
-                        >
-                          +{step > 1 ? step : ""}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/[0.08] bg-[#111114] px-5 py-3.5 sm:px-6">
                 <button
                   type="button"
                   onClick={() => setAdjustOpen(false)}

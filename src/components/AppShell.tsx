@@ -12,9 +12,8 @@ import {
   UserCog,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth-clubs";
-import { MATCH_FORMATS } from "@/lib/formats";
 import { buildTeamThemeStyle } from "@/lib/theme";
-import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
+import { TeamSwitcherDropdown } from "@/components/TeamSwitcherDropdown";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import type { KitPattern, MatchFormat } from "@prisma/client";
 
@@ -95,49 +94,10 @@ export function AppShell({
             </Link>
 
             {teams.length > 0 && (
-              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar border-l border-white/[0.08] pl-2 sm:pl-3">
-                {teams.map((team) => {
-                  const isActive = team.slug === activeTeamSlug;
-                  const fmt = MATCH_FORMATS[team.format];
-                  return (
-                    <Link
-                      key={team.id}
-                      href={`/teams/${team.slug}`}
-                      title={`${team.name} (${fmt.shortBadge})`}
-                      className={`press inline-flex shrink-0 items-center gap-1.5 rounded-md py-1 pl-1.5 pr-2 text-xs font-semibold transition ${
-                        isActive
-                          ? "bg-[#111114] text-white border border-white/[0.16]"
-                          : "text-zinc-500 hover:text-white border border-transparent"
-                      }`}
-                    >
-                      <TeamCrestBadge
-                        teamName={team.name}
-                        badgeDataUrl={team.badgeDataUrl}
-                        primaryHex={team.primaryKitHex}
-                        secondaryHex={team.secondaryKitHex}
-                        kitPattern={team.kitPattern}
-                        size="xs"
-                      />
-                      <span
-                        className={`whitespace-nowrap ${
-                          isActive ? "inline" : "hidden sm:inline"
-                        }`}
-                      >
-                        {team.name}
-                      </span>
-                      <span
-                        className={`rounded-sm px-1 py-0.5 text-[9px] font-bold uppercase leading-none ${
-                          isActive
-                            ? "bg-white text-black"
-                            : "bg-white/[0.08] text-zinc-400"
-                        }`}
-                      >
-                        {fmt.shortBadge}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
+              <TeamSwitcherDropdown
+                teams={teams}
+                activeTeamSlug={activeTeamSlug}
+              />
             )}
           </div>
 

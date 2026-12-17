@@ -172,6 +172,7 @@ export default async function TeamFixturesPage({
         teamId={team.id}
         teamSlug={team.slug}
         teamName={team.name}
+        teamFormat={team.format}
         defaultVenue={team.homeVenue}
         defaultDurationMins={team.defaultDurationMins}
         competitions={competitions}

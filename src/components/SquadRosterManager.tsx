@@ -467,11 +467,11 @@ export function SquadRosterManager({
       {/* Invite / Claim Link Modal */}
       {showInviteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           onClick={() => setShowInviteModal(false)}
         >
           <div
-            className="relative w-full max-w-xl rounded-lg border border-white/[0.08] bg-[#050507] p-1 shadow-2xl"
+            className="relative flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#050507] p-1 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -482,14 +482,16 @@ export function SquadRosterManager({
             >
               <X className="h-4 w-4" />
             </button>
-            <InviteShareCard
-              teamId={teamId}
-              teamSlug={teamSlug}
-              teamName={teamName}
-              inviteToken={inviteToken}
-              unclaimedCount={unclaimedCount}
-              canManage={canManage}
-            />
+            <div className="flex-1 overflow-y-auto">
+              <InviteShareCard
+                teamId={teamId}
+                teamSlug={teamSlug}
+                teamName={teamName}
+                inviteToken={inviteToken}
+                unclaimedCount={unclaimedCount}
+                canManage={canManage}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -497,73 +499,78 @@ export function SquadRosterManager({
       {/* Manager Add Squad Player / Guest Ringer Modal */}
       {canManage && showAddModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           onClick={() => setShowAddModal(false)}
         >
           <div
-            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-white/[0.08] bg-[#111114] p-5 shadow-2xl sm:p-6"
+            className="relative flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border border-white/[0.08] bg-[#111114] shadow-2xl sm:rounded-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setShowAddModal(false)}
-              aria-label="Close add player modal"
-              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-slate-300 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <div className="flex flex-col justify-between gap-3 pr-8 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
-                  Pre-Add Squad Member or Guest Ringer
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Add players right away — they can claim their profile later via
-                  your WhatsApp link, or stay as unregistered Guest Ringers.
-                </p>
+            <div className="shrink-0 border-b border-white/[0.08] px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                aria-label="Close add player modal"
+                className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-slate-300 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <div className="flex flex-col justify-between gap-3 pr-8 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
+                    Pre-Add Squad Member or Guest Ringer
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Add players right away — they can claim their profile later via
+                    your WhatsApp link, or stay as unregistered Guest Ringers.
+                  </p>
+                </div>
+
+                <div className="inline-flex rounded-md border border-white/[0.08] bg-[#050507] p-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setAddMode("SQUAD")}
+                    className={`rounded-sm px-3 py-1.5 font-semibold transition ${
+                      addMode === "SQUAD"
+                        ? "bg-team-accent text-team-ink"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    + Squad Player
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddMode("GUEST")}
+                    className={`rounded-sm px-3 py-1.5 font-semibold transition ${
+                      addMode === "GUEST"
+                        ? "bg-amber-600 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    + Guest / Ringer
+                  </button>
+                </div>
               </div>
-
-              <div className="inline-flex rounded-md border border-white/[0.08] bg-[#050507] p-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setAddMode("SQUAD")}
-                  className={`rounded-sm px-3 py-1.5 font-semibold transition ${
-                    addMode === "SQUAD"
-                      ? "bg-team-accent text-team-ink"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  + Squad Player
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddMode("GUEST")}
-                  className={`rounded-sm px-3 py-1.5 font-semibold transition ${
-                    addMode === "GUEST"
-                      ? "bg-amber-600 text-white"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  + Guest / Ringer
-                </button>
-              </div>
             </div>
 
-          {addFeedback?.error && (
-            <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-              {addFeedback.error}
-            </div>
-          )}
-          {addFeedback?.success && (
-            <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
-              {addFeedback.success}
-            </div>
-          )}
-
-          <form onSubmit={handleAddSubmit} className="mt-5 space-y-4">
-            <input type="hidden" name="teamId" value={teamId} />
-            <input type="hidden" name="teamSlug" value={teamSlug} />
-            <input type="hidden" name="memberType" value={addMode} />
+          <form
+            onSubmit={handleAddSubmit}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+              {addFeedback?.error && (
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+                  {addFeedback.error}
+                </div>
+              )}
+              {addFeedback?.success && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                  {addFeedback.success}
+                </div>
+              )}
+              <input type="hidden" name="teamId" value={teamId} />
+              <input type="hidden" name="teamSlug" value={teamSlug} />
+              <input type="hidden" name="memberType" value={addMode} />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <div className="lg:col-span-2">
@@ -788,7 +795,9 @@ export function SquadRosterManager({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3">
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/[0.08] bg-[#111114] px-5 py-3.5 sm:px-6">
               {isAdding && (
                 <span className="text-xs font-medium text-slate-400">
                   Saving{pendingAddCount > 1 ? ` (${pendingAddCount})` : ""}…

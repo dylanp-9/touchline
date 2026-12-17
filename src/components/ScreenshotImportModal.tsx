@@ -427,7 +427,7 @@ export function ScreenshotImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Upload Screenshot Import"
@@ -435,9 +435,9 @@ export function ScreenshotImportModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114] shadow-2xl">
+      <div className="flex max-h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114] shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-team-accent/15 text-team-text">
               <Camera className="h-5 w-5" />
@@ -1014,7 +1014,7 @@ export function ScreenshotImportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950/70 px-5 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-[#050507]/80 px-5 py-3.5">
           <span className="text-xs text-slate-400">
             {activeRowCount > 0
               ? `Review ${activeRowCount} row${activeRowCount === 1 ? "" : "s"} and click Confirm & Save.`

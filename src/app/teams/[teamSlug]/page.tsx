@@ -13,7 +13,6 @@ import {
   formatPence,
   formatPlayerBalance,
 } from "@/lib/money";
-import { InviteShareCard } from "@/components/InviteShareCard";
 import { RsvpQuickButtons } from "@/components/RsvpQuickButtons";
 import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
 import { getPrimaryPlayerName } from "@/lib/names";
@@ -452,19 +451,6 @@ export default async function TeamOverviewPage({
             </span>
           </Link>
         </section>
-      )}
-
-      {access.isManager && unclaimedSquad.length > 0 && (
-        <div className="mt-8">
-          <InviteShareCard
-            teamId={team.id}
-            teamSlug={team.slug}
-            teamName={team.name}
-            inviteToken={team.inviteToken}
-            unclaimedCount={unclaimedSquad.length}
-            canManage={access.isManager}
-          />
-        </div>
       )}
     </AppShell>
   );

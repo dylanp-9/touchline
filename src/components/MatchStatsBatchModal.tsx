@@ -202,14 +202,14 @@ export function MatchStatsBatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="batch-stats-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-2xl border border-slate-800 bg-slate-950 shadow-2xl sm:rounded-lg">
+      <div className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border border-white/[0.08] bg-[#111114] shadow-2xl sm:rounded-lg">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3
@@ -433,7 +433,7 @@ export function MatchStatsBatchModal({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-800 px-4 py-3 sm:px-5">
+        <div className="shrink-0 border-t border-white/[0.08] bg-[#111114] px-4 py-3 sm:px-5">
           {error && (
             <div className="mb-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
               {error}

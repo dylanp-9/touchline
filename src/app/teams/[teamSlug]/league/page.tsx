@@ -198,7 +198,7 @@ export default async function TeamLeaguePage({
             {teamCheck.club.name} · {fmt.label}
           </div>
           <h1 className="mt-0.5 font-display text-3xl font-bold uppercase leading-none text-white sm:text-4xl">
-            League
+            League Table
           </h1>
         </div>
       </div>
