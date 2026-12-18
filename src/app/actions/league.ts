@@ -13,10 +13,11 @@ import {
   generateSyncKey,
   persistLeagueSyncBundle,
 } from "@/lib/league-ingest-service";
-import type {
-  ParsedDivisionResultRow,
-  ParsedFixtureRow,
-  ParsedStandingRow,
+import {
+  normalizeName,
+  type ParsedDivisionResultRow,
+  type ParsedFixtureRow,
+  type ParsedStandingRow,
 } from "@/lib/league-sync";
 import type { LeagueSourceProvider } from "@prisma/client";
 
@@ -260,4 +261,300 @@ export async function deleteDivisionResultAction(
 
   revalidateLeaguePaths(teamSlug);
   return { success: "Division result deleted." };
+}
+
+export interface OpponentH2HTopScorer {
+  squadMemberId: string;
+  name: string;
+  goals: number;
+  appearances: number;
+}
+
+export interface OpponentH2HPastResult {
+  id: string;
+  kickoffIso: string;
+  dateLabel: string;
+  competitionName: string;
+  venueType: string;
+  teamGoals: number;
+  opponentGoals: number;
+  outcome: "W" | "D" | "L";
+  goalscorers: Array<{ name: string; goals: number }>;
+}
+
+export interface OpponentH2HNextMeeting {
+  id: string;
+  kickoffIso: string;
+  dateLabel: string;
+  timeLabel: string;
+  competitionName: string;
+  venueType: string;
+  venueName: string | null;
+}
+
+export interface OpponentH2HStanding {
+  competitionName: string;
+  position: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+  form: string | null;
+}
+
+export interface OpponentH2HData {
+  opponentName: string;
+  record: {
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
+  };
+  topScorers: OpponentH2HTopScorer[];
+  pastResults: OpponentH2HPastResult[];
+  nextMeeting: OpponentH2HNextMeeting | null;
+  standing: OpponentH2HStanding | null;
+}
+
+function stripClubSuffixes(normalized: string): string {
+  return normalized
+    .replace(/\b(?:a?fc|cf)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function opponentsMatch(nameA: string, nameB: string): boolean {
+  const normA = normalizeName(nameA);
+  const normB = normalizeName(nameB);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+  const strippedA = stripClubSuffixes(normA);
+  const strippedB = stripClubSuffixes(normB);
+  return Boolean(strippedA && strippedB && strippedA === strippedB);
+}
+
+export async function getOpponentH2HAction(
+  teamId: string,
+  opponentName: string
+): Promise<{ data?: OpponentH2HData; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access || access.isPendingApproval) {
+    return { error: "You do not have access to this team." };
+  }
+
+  const cleanOpponent = opponentName.trim();
+  if (!cleanOpponent) {
+    return { error: "Opponent name is required." };
+  }
+
+  const [allFixtures, activeStandings] = await Promise.all([
+    prisma.fixture.findMany({
+      where: {
+        competition: {
+          season: {
+            teamId,
+          },
+        },
+      },
+      include: {
+        competition: {
+          select: { name: true },
+        },
+        appearances: {
+          include: {
+            squadMember: {
+              select: {
+                id: true,
+                displayName: true,
+                nickname: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { kickoffAt: "asc" },
+    }),
+    prisma.leagueStandingRow.findMany({
+      where: {
+        isOurTeam: false,
+        competition: {
+          season: {
+            teamId,
+            isActive: true,
+          },
+        },
+      },
+      include: {
+        competition: {
+          select: { name: true, createdAt: true },
+        },
+      },
+      orderBy: [{ competition: { createdAt: "asc" } }, { position: "asc" }],
+    }),
+  ]);
+
+  const matchedFixtures = allFixtures.filter((fx) =>
+    opponentsMatch(fx.opponent, cleanOpponent)
+  );
+
+  const completedFixtures = matchedFixtures
+    .filter((fx) => fx.status === "COMPLETED")
+    .sort((a, b) => b.kickoffAt.getTime() - a.kickoffAt.getTime());
+
+  const now = new Date();
+  const nextScheduled =
+    matchedFixtures.find(
+      (fx) => fx.status === "SCHEDULED" && fx.kickoffAt >= now
+    ) ??
+    matchedFixtures.find((fx) => fx.status === "SCHEDULED") ??
+    null;
+
+  let won = 0;
+  let drawn = 0;
+  let lost = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+
+  const scorerMap = new Map<
+    string,
+    { squadMemberId: string; name: string; goals: number; appearances: number }
+  >();
+
+  const pastResults: OpponentH2HPastResult[] = completedFixtures.map((fx) => {
+    const tg = fx.teamGoals ?? 0;
+    const og = fx.opponentGoals ?? 0;
+    goalsFor += tg;
+    goalsAgainst += og;
+
+    let outcome: "W" | "D" | "L" = "D";
+    if (tg > og) {
+      won += 1;
+      outcome = "W";
+    } else if (tg < og) {
+      lost += 1;
+      outcome = "L";
+    } else {
+      drawn += 1;
+    }
+
+    const matchScorers: Array<{ name: string; goals: number }> = [];
+
+    for (const app of fx.appearances) {
+      const playerName =
+        app.squadMember.nickname?.trim() || app.squadMember.displayName;
+      const played =
+        app.appearanceType === "STARTER" ||
+        app.appearanceType === "SUB_PLAYED" ||
+        app.goals > 0;
+
+      if (played) {
+        const current = scorerMap.get(app.squadMemberId) ?? {
+          squadMemberId: app.squadMemberId,
+          name: playerName,
+          goals: 0,
+          appearances: 0,
+        };
+        current.appearances += 1;
+        current.goals += app.goals;
+        scorerMap.set(app.squadMemberId, current);
+      }
+
+      if (app.goals > 0) {
+        matchScorers.push({ name: playerName, goals: app.goals });
+      }
+    }
+
+    matchScorers.sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name));
+
+    return {
+      id: fx.id,
+      kickoffIso: fx.kickoffAt.toISOString(),
+      dateLabel: fx.kickoffAt.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }),
+      competitionName: fx.competition.name,
+      venueType: fx.venueType,
+      teamGoals: tg,
+      opponentGoals: og,
+      outcome,
+      goalscorers: matchScorers,
+    };
+  });
+
+  const topScorers = Array.from(scorerMap.values())
+    .filter((s) => s.goals > 0)
+    .sort(
+      (a, b) =>
+        b.goals - a.goals ||
+        a.appearances - b.appearances ||
+        a.name.localeCompare(b.name)
+    )
+    .slice(0, 5);
+
+  const nextMeeting: OpponentH2HNextMeeting | null = nextScheduled
+    ? {
+        id: nextScheduled.id,
+        kickoffIso: nextScheduled.kickoffAt.toISOString(),
+        dateLabel: nextScheduled.kickoffAt.toLocaleDateString("en-GB", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+        timeLabel: nextScheduled.kickoffAt.toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        competitionName: nextScheduled.competition.name,
+        venueType: nextScheduled.venueType,
+        venueName: nextScheduled.venueName,
+      }
+    : null;
+
+  const matchedStanding = activeStandings.find((row) =>
+    opponentsMatch(row.teamName, cleanOpponent)
+  );
+
+  const standing: OpponentH2HStanding | null = matchedStanding
+    ? {
+        competitionName: matchedStanding.competition.name,
+        position: matchedStanding.position,
+        played: matchedStanding.played,
+        won: matchedStanding.won,
+        drawn: matchedStanding.drawn,
+        lost: matchedStanding.lost,
+        goalsFor: matchedStanding.goalsFor,
+        goalsAgainst: matchedStanding.goalsAgainst,
+        goalDiff: matchedStanding.goalDiff,
+        points: matchedStanding.points,
+        form: matchedStanding.form,
+      }
+    : null;
+
+  return {
+    data: {
+      opponentName: cleanOpponent,
+      record: {
+        played: completedFixtures.length,
+        won,
+        drawn,
+        lost,
+        goalsFor,
+        goalsAgainst,
+      },
+      topScorers,
+      pastResults,
+      nextMeeting,
+      standing,
+    },
+  };
 }

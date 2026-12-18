@@ -12,6 +12,9 @@ import {
   X,
   Plus,
   ClipboardPaste,
+  Copy,
+  Check,
+  Sparkles,
 } from "lucide-react";
 import { syncParsedLeagueBundleAction } from "@/app/actions/league";
 import {
@@ -38,6 +41,48 @@ const MODE_LABELS: Record<ScreenshotImportMode, string> = {
   fixtures: "Fixtures",
   results: "Results",
 };
+
+function buildExternalAiPrompt(
+  mode: ScreenshotImportMode,
+  teamName: string
+): string {
+  if (mode === "league_table") {
+    return [
+      "Extract every row from this football league standings table screenshot as clean tab-separated (TSV) text.",
+      "Use this exact header row:",
+      "Pos\tTeam\tP\tW\tD\tL\tGF\tGA\tGD\tPts\tForm",
+      "Rules:",
+      "- Strip any club badge initials/icons or rank prefixes from the Team column.",
+      "- If GF or GA are not shown, put 0 for GF and 0 for GA and keep the exact GD.",
+      "- Format Form as up to 5 uppercase W/D/L letters (e.g. WWDLW), reading green=W, grey/amber=D, red=L left to right. Leave blank if not shown.",
+      "- Return ONLY the raw tab-separated rows inside a single code block with no commentary.",
+    ].join("\n");
+  }
+
+  if (mode === "fixtures") {
+    return [
+      `Extract every upcoming football fixture from this screenshot as clean tab-separated (TSV) text. Our team is "${teamName}".`,
+      "Use this exact header row:",
+      "Date\tTime\tHome Team\tAway Team\tVenue\tCompetition",
+      "Rules:",
+      "- Use YYYY-MM-DD for Date and 24-hour HH:MM for Time (default 10:30 if unknown).",
+      "- Strip any club badge initials/icons from team names.",
+      "- Leave Venue or Competition blank if not shown.",
+      "- Return ONLY the raw tab-separated rows inside a single code block with no commentary.",
+    ].join("\n");
+  }
+
+  return [
+    `Extract every completed football match result from this screenshot as clean tab-separated (TSV) text. Our team is "${teamName}".`,
+    "Use this exact format (one match per line):",
+    "Date\tHome Team\tScore\tAway Team",
+    "Example: 2026-12-06\tOakwood Rovers\t3 - 1\tRed Lion Athletic",
+    "Rules:",
+    "- Use YYYY-MM-DD or DD/MM/YYYY for Date.",
+    "- Strip any club badge initials/icons from team names.",
+    "- Return ONLY the raw tab-separated rows inside a single code block with no commentary.",
+  ].join("\n");
+}
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
@@ -135,6 +180,7 @@ export function ScreenshotImportModal({
   defaultCompetitionId,
   initialMode = "league_table",
   onSaved,
+  onSwitchToSmartPaste,
 }: {
   open: boolean;
   onClose: () => void;
@@ -147,6 +193,7 @@ export function ScreenshotImportModal({
   defaultCompetitionId?: string;
   initialMode?: ScreenshotImportMode;
   onSaved?: (message: string) => void;
+  onSwitchToSmartPaste?: (mode: ScreenshotImportMode) => void;
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -167,6 +214,7 @@ export function ScreenshotImportModal({
   const [fixtureRows, setFixtureRows] = useState<ScreenshotFixtureRow[]>([]);
   const [resultRows, setResultRows] = useState<ScreenshotResultRow[]>([]);
   const [hasParsed, setHasParsed] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const aliases = useMemo(
     () => [teamAlias ?? "", teamName, clubName ?? ""].filter(Boolean),
@@ -425,9 +473,23 @@ export function ScreenshotImportModal({
     });
   };
 
+  const handleCopyExternalPrompt = async () => {
+    const promptText = buildExternalAiPrompt(
+      mode,
+      teamAlias?.trim() || teamName
+    );
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2500);
+    } catch {
+      setError("Could not copy to clipboard — please allow clipboard access.");
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Upload Screenshot Import"
@@ -435,18 +497,18 @@ export function ScreenshotImportModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#111114] shadow-2xl">
-        {/* Header */}
+      <div className="flex max-h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-lg border border-white/[0.08] bg-[#111114] shadow-2xl sm:rounded-lg">
+        {/* Sticky Header */}
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-team-accent/15 text-team-text">
-              <Camera className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#050507] text-white">
+              <Camera className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">
+              <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
                 Screenshot-to-Data Import
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Upload, drag-and-drop, or paste (Ctrl+V) a screenshot of your
                 league table, fixtures, or results to preview and edit before
                 saving.
@@ -458,27 +520,27 @@ export function ScreenshotImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-[#050507] text-zinc-400 transition hover:border-white/25 hover:text-white"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
+        {/* Scrollable Body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {/* Controls Row: Mode Selector + Competition */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1 text-xs">
+            <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#050507] p-1 text-xs">
               {(["league_table", "fixtures", "results"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => handleSwitchMode(m)}
                   disabled={isParsing || isSaving}
-                  className={`rounded-lg px-3.5 py-1.5 font-bold transition ${
+                  className={`rounded-md px-3.5 py-1.5 font-bold transition ${
                     mode === m
-                      ? "bg-team-accent text-team-ink"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-white text-black"
+                      : "text-zinc-400 hover:text-white"
                   }`}
                 >
                   {MODE_LABELS[m]}
@@ -488,11 +550,11 @@ export function ScreenshotImportModal({
 
             {competitions.length > 0 && (
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-400">Save to:</span>
+                <span className="text-zinc-400">Save to:</span>
                 <select
                   value={selectedCompId}
                   onChange={(e) => setSelectedCompId(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+                  className="rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-white focus:border-white/30 focus:outline-none"
                 >
                   {competitions.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -518,10 +580,10 @@ export function ScreenshotImportModal({
               if (f) handleIncomingFile(f);
             }}
             onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer rounded-lg border-2 border-dashed p-5 text-center transition ${
+            className={`cursor-pointer rounded-lg border border-dashed p-5 text-center transition ${
               isDragging
-                ? "border-team-accent bg-team-accent/10"
-                : "border-slate-700 bg-slate-950/60 hover:border-slate-500"
+                ? "border-white/50 bg-white/[0.06]"
+                : "border-white/[0.14] bg-[#050507] hover:border-white/30"
             }`}
           >
             <input
@@ -542,25 +604,25 @@ export function ScreenshotImportModal({
                 <img
                   src={previewUrl}
                   alt="Uploaded screenshot preview"
-                  className="h-20 w-auto max-w-[160px] rounded-lg border border-slate-700 object-cover"
+                  className="h-20 w-auto max-w-[160px] rounded-lg border border-white/[0.12] object-cover"
                 />
               )}
 
               <div className="space-y-1">
                 {isParsing ? (
-                  <div className="inline-flex items-center gap-2 text-sm font-bold text-team-text">
+                  <div className="inline-flex items-center gap-2 text-sm font-bold text-white">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Scanning screenshot with AI...
                   </div>
                 ) : (
                   <div className="inline-flex items-center gap-2 text-sm font-bold text-white">
-                    <Upload className="h-4 w-4 text-team-text" />
+                    <Upload className="h-4 w-4 text-zinc-300" />
                     {selectedFile
                       ? `Replace "${selectedFile.name}"`
                       : "Click to upload or drag & drop screenshot"}
                   </div>
                 )}
-                <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                <p className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-400">
                   <ClipboardPaste className="h-3.5 w-3.5" />
                   Supports PNG, JPEG, WebP — or press Ctrl+V / Cmd+V to paste
                   from clipboard
@@ -569,17 +631,70 @@ export function ScreenshotImportModal({
             </div>
           </div>
 
-          {/* Alerts */}
+          {/* Alerts + "Use Your Own AI" Smart Paste Fallback */}
           {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+
+              <div className="rounded-lg border border-white/[0.1] bg-[#050507] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#111114] text-white">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                        Use Your Own AI Fallback
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+                        AI scanner is temporarily busy. Upload your screenshot to
+                        ChatGPT, Gemini, or Claude with this prompt, then paste
+                        the reply into Smart Paste.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyExternalPrompt}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200"
+                      >
+                        {copiedPrompt ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Copied AI Prompt
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy AI Prompt
+                          </>
+                        )}
+                      </button>
+
+                      {onSwitchToSmartPaste && (
+                        <button
+                          type="button"
+                          onClick={() => onSwitchToSmartPaste(mode)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-[#111114] px-3.5 py-2 text-xs font-bold text-white transition hover:border-white/30"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
+                          Switch to Smart Paste
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
           {successMsg && (
-            <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-white/[0.14] bg-white/[0.04] px-4 py-3 text-xs text-zinc-100">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-white" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -588,8 +703,9 @@ export function ScreenshotImportModal({
           {(hasParsed || activeRowCount > 0) && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Editable Preview ({activeRowCount} rows)
+                <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Editable Preview ({activeRowCount}{" "}
+                  {activeRowCount === 1 ? "row" : "rows"})
                 </span>
                 <button
                   type="button"
@@ -635,17 +751,17 @@ export function ScreenshotImportModal({
                       ]);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
                 >
                   <Plus className="h-3 w-3" />
                   Add Row
                 </button>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
+              <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#050507]">
                 {mode === "league_table" && (
                   <table className="w-full min-w-[700px] text-left text-xs">
-                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-zinc-400">
                       <tr>
                         <th className="w-8 px-2 py-2 text-center">#</th>
                         <th className="px-2 py-2">Team Name</th>
@@ -661,10 +777,10 @@ export function ScreenshotImportModal({
                         <th className="w-10 px-2 py-2 text-center"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-white/[0.06]">
                       {tableRows.map((row, idx) => (
                         <tr key={idx}>
-                          <td className="px-2 py-1.5 text-center font-bold text-slate-400">
+                          <td className="num px-2 py-1.5 text-center font-bold text-zinc-400">
                             {idx + 1}
                           </td>
                           <td className="px-2 py-1.5">
@@ -679,7 +795,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           {(
@@ -706,7 +822,7 @@ export function ScreenshotImportModal({
                                     )
                                   );
                                 }}
-                                className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                                className="num w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-white/30 focus:outline-none"
                               />
                             </td>
                           ))}
@@ -729,7 +845,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs uppercase tracking-wider text-white placeholder:text-slate-600 focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs uppercase tracking-wider text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -741,7 +857,7 @@ export function ScreenshotImportModal({
                                   prev.filter((_, i) => i !== idx)
                                 )
                               }
-                              className="rounded p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                              className="rounded p-1 text-zinc-500 transition hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -754,7 +870,7 @@ export function ScreenshotImportModal({
 
                 {mode === "fixtures" && (
                   <table className="w-full min-w-[640px] text-left text-xs">
-                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-zinc-400">
                       <tr>
                         <th className="w-36 px-2 py-2">Date</th>
                         <th className="w-24 px-2 py-2">Time</th>
@@ -764,7 +880,7 @@ export function ScreenshotImportModal({
                         <th className="w-10 px-2 py-2 text-center"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-white/[0.06]">
                       {fixtureRows.map((row, idx) => (
                         <tr key={idx}>
                           <td className="px-2 py-1.5">
@@ -780,7 +896,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -796,7 +912,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -811,7 +927,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -824,10 +940,10 @@ export function ScreenshotImportModal({
                                   )
                                 )
                               }
-                              className={`w-16 rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                              className={`w-16 rounded-md border px-2 py-1 text-[10px] font-bold transition ${
                                 row.isHome
-                                  ? "bg-emerald-500/20 text-emerald-300"
-                                  : "bg-sky-500/20 text-sky-300"
+                                  ? "border-white/25 bg-white text-black"
+                                  : "border-white/[0.12] bg-[#111114] text-zinc-300"
                               }`}
                             >
                               {row.isHome ? "HOME" : "AWAY"}
@@ -846,7 +962,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -858,7 +974,7 @@ export function ScreenshotImportModal({
                                   prev.filter((_, i) => i !== idx)
                                 )
                               }
-                              className="rounded p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                              className="rounded p-1 text-zinc-500 transition hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -871,7 +987,7 @@ export function ScreenshotImportModal({
 
                 {mode === "results" && (
                   <table className="w-full min-w-[660px] text-left text-xs">
-                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="border-b border-white/[0.08] bg-[#111114] text-[10px] uppercase tracking-wider text-zinc-400">
                       <tr>
                         <th className="w-32 px-2 py-2">Date</th>
                         <th className="px-2 py-2">Opponent</th>
@@ -882,7 +998,7 @@ export function ScreenshotImportModal({
                         <th className="w-10 px-2 py-2 text-center"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-white/[0.06]">
                       {resultRows.map((row, idx) => (
                         <tr key={idx}>
                           <td className="px-2 py-1.5">
@@ -898,7 +1014,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -913,7 +1029,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -932,7 +1048,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="num w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5">
@@ -951,7 +1067,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="num w-full rounded-md border border-white/[0.08] bg-[#111114] px-1.5 py-1 text-center text-xs text-white focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -964,10 +1080,10 @@ export function ScreenshotImportModal({
                                   )
                                 )
                               }
-                              className={`w-16 rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                              className={`w-16 rounded-md border px-2 py-1 text-[10px] font-bold transition ${
                                 row.isHome
-                                  ? "bg-emerald-500/20 text-emerald-300"
-                                  : "bg-sky-500/20 text-sky-300"
+                                  ? "border-white/25 bg-white text-black"
+                                  : "border-white/[0.12] bg-[#111114] text-zinc-300"
                               }`}
                             >
                               {row.isHome ? "HOME" : "AWAY"}
@@ -986,7 +1102,7 @@ export function ScreenshotImportModal({
                                   )
                                 );
                               }}
-                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white focus:border-team-accent focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#111114] px-2 py-1 text-xs text-white placeholder:text-zinc-600 focus:border-white/30 focus:outline-none"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -998,7 +1114,7 @@ export function ScreenshotImportModal({
                                   prev.filter((_, i) => i !== idx)
                                 )
                               }
-                              className="rounded p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
+                              className="rounded p-1 text-zinc-500 transition hover:bg-rose-500/15 hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1013,9 +1129,9 @@ export function ScreenshotImportModal({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-[#050507]/80 px-5 py-3.5">
-          <span className="text-xs text-slate-400">
+        {/* Sticky Footer */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-[#111114] px-5 py-3.5">
+          <span className="text-xs text-zinc-400">
             {activeRowCount > 0
               ? `Review ${activeRowCount} row${activeRowCount === 1 ? "" : "s"} and click Confirm & Save.`
               : "Upload a screenshot to extract rows automatically."}
@@ -1026,7 +1142,7 @@ export function ScreenshotImportModal({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              className="rounded-lg border border-white/[0.12] bg-[#050507] px-4 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
             >
               Cancel
             </button>
@@ -1036,7 +1152,7 @@ export function ScreenshotImportModal({
               disabled={
                 isParsing || isSaving || activeRowCount === 0 || !selectedCompId
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow transition hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
             >
               {isSaving ? (
                 <>

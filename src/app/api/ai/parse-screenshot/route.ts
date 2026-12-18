@@ -393,93 +393,156 @@ export async function POST(req: NextRequest) {
       {
         error:
           "GEMINI_API_KEY is not configured on the server. Add it to your environment variables to enable Screenshot-to-Data import.",
+        fallbackSuggested: true,
       },
       { status: 500 }
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const modelChain = Array.from(
+    new Set([primaryModel, "gemini-2.5-flash-lite", "gemini-2.0-flash"])
+  );
 
-  try {
-    const geminiRes = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
+  const requestPayload = JSON.stringify({
+    contents: [
+      {
+        parts: [
+          { text: buildPrompt(mode, teamHint) },
           {
-            parts: [
-              { text: buildPrompt(mode, teamHint) },
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64Data,
-                },
-              },
-            ],
+            inlineData: {
+              mimeType,
+              data: base64Data,
+            },
           },
         ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-        },
-      }),
-    });
+      },
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: 0.1,
+    },
+  });
 
-    if (!geminiRes.ok) {
-      const errBody = await geminiRes.text().catch(() => "");
-      let detail = `Gemini API returned HTTP ${geminiRes.status}.`;
-      try {
-        const parsedErr = JSON.parse(errBody);
-        if (parsedErr?.error?.message) {
-          detail = `Gemini API error: ${parsedErr.error.message}`;
+  const isRetryableModelFailure = (status: number, detail: string): boolean => {
+    if (status === 429 || status === 503 || status === 500) return true;
+    return /overload|unavailable|quota|resource_exhausted|rate.?limit|high demand|temporarily|try again/i.test(
+      detail
+    );
+  };
+
+  let lastErrorDetail = "Failed to parse screenshot.";
+  let lastErrorStatus = 503;
+
+  for (let i = 0; i < modelChain.length; i += 1) {
+    const model = modelChain[i];
+    const hasNextModel = i < modelChain.length - 1;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    try {
+      const geminiRes = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestPayload,
+      });
+
+      if (!geminiRes.ok) {
+        const errBody = await geminiRes.text().catch(() => "");
+        let detail = `Gemini API returned HTTP ${geminiRes.status}.`;
+        try {
+          const parsedErr = JSON.parse(errBody);
+          if (parsedErr?.error?.message) {
+            detail = `Gemini API error: ${parsedErr.error.message}`;
+          }
+        } catch {
+          // ignore JSON parse failure on error body
         }
-      } catch {
-        // ignore JSON parse failure on error body
+
+        lastErrorDetail = detail;
+        lastErrorStatus =
+          geminiRes.status === 429 || geminiRes.status === 503
+            ? geminiRes.status
+            : 502;
+
+        if (hasNextModel && isRetryableModelFailure(geminiRes.status, detail)) {
+          continue;
+        }
+
+        return NextResponse.json(
+          {
+            error: detail,
+            fallbackSuggested: true,
+          },
+          { status: lastErrorStatus }
+        );
       }
-      return NextResponse.json({ error: detail }, { status: 502 });
-    }
 
-    const geminiJson = (await geminiRes.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
+      const geminiJson = (await geminiRes.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string }>;
+          };
+        }>;
+      };
 
-    const textOutput =
-      geminiJson.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? "")
-        .join("")
-        .trim() ?? "";
+      const textOutput =
+        geminiJson.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? "")
+          .join("")
+          .trim() ?? "";
 
-    if (!textOutput) {
+      if (!textOutput) {
+        lastErrorDetail =
+          "Gemini returned an empty response. Try a clearer, higher-contrast screenshot.";
+        lastErrorStatus = 422;
+        if (hasNextModel) {
+          continue;
+        }
+        return NextResponse.json(
+          {
+            error: lastErrorDetail,
+            fallbackSuggested: true,
+          },
+          { status: 422 }
+        );
+      }
+
+      const rawArray = extractJsonArray(textOutput);
+      const rows = validateAndCleanRows(mode, rawArray);
+
+      return NextResponse.json({
+        ok: true,
+        mode,
+        model,
+        rows,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to parse screenshot.";
+      lastErrorDetail = `Screenshot parsing failed: ${message}`;
+      lastErrorStatus = 503;
+
+      if (hasNextModel) {
+        continue;
+      }
+
       return NextResponse.json(
         {
-          error:
-            "Gemini returned an empty response. Try a clearer, higher-contrast screenshot.",
+          error: lastErrorDetail,
+          fallbackSuggested: true,
         },
-        { status: 422 }
+        { status: lastErrorStatus }
       );
     }
-
-    const rawArray = extractJsonArray(textOutput);
-    const rows = validateAndCleanRows(mode, rawArray);
-
-    return NextResponse.json({
-      ok: true,
-      mode,
-      rows,
-    });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to parse screenshot.";
-    return NextResponse.json(
-      { error: `Screenshot parsing failed: ${message}` },
-      { status: 500 }
-    );
   }
+
+  return NextResponse.json(
+    {
+      error: lastErrorDetail,
+      fallbackSuggested: true,
+    },
+    { status: lastErrorStatus }
+  );
 }

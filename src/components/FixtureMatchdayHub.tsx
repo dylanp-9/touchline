@@ -11,6 +11,7 @@ import {
   Trash2,
   Trophy,
   MoreHorizontal,
+  Swords,
 } from "lucide-react";
 import { isSmallSidedFormat } from "@/lib/formats";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/components/PostMatchWizardTab";
 import { deleteMatchResultAction } from "@/app/actions/fixtures";
 import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
+import { OpponentH2HModal } from "@/components/OpponentH2HModal";
 import type {
   FixtureStatus,
   KitPattern,
@@ -119,6 +121,7 @@ export function FixtureMatchdayHub({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
+  const [showH2H, setShowH2H] = useState(false);
 
   const handleConfirmDelete = () => {
     setDeleteError(null);
@@ -267,9 +270,19 @@ export function FixtureMatchdayHub({
               {competitionName}
               {!isSmallSided ? ` • ${venueType}` : ""}
             </div>
-            <h1 className="mt-1 font-display text-2xl font-extrabold uppercase tracking-tight text-white sm:text-3xl">
-              {teamName} vs {opponent}
-            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl font-extrabold uppercase tracking-tight text-white sm:text-3xl">
+                {teamName} vs {opponent}
+              </h1>
+              <button
+                type="button"
+                onClick={() => setShowH2H(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-white/[0.14] bg-[#050507] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-white/35 hover:text-white"
+              >
+                <Swords className="h-3 w-3 text-zinc-400" />
+                H2H
+              </button>
+            </div>
             <p className="mt-1 text-xs text-zinc-400">
               {kickoffLabel}
               {venueName ? ` • ${venueName}` : ""}
@@ -393,6 +406,14 @@ export function FixtureMatchdayHub({
           canManage={canManage}
         />
       )}
+
+      <OpponentH2HModal
+        open={showH2H}
+        onClose={() => setShowH2H(false)}
+        teamId={teamId}
+        teamSlug={teamSlug}
+        opponentName={opponent}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { MATCH_FORMATS } from "@/lib/formats";
 import {
+  normalizeName,
   parseIcalFixtures,
   parseMultiTableWebPage,
   type ParsedDivisionResultRow,
@@ -172,22 +173,72 @@ export async function persistLeagueSyncBundle(
     return createdComp.id;
   };
 
+  const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
   for (const fx of fixtures) {
     const targetCompId = await resolveFixtureCompetitionId(fx.competitionName);
-    const existing = await prisma.fixture.findFirst({
+    const fxKickoff = new Date(fx.kickoffIso);
+
+    let existing = await prisma.fixture.findFirst({
       where: {
         competitionId: targetCompId,
         externalFixtureKey: fx.externalFixtureKey,
       },
     });
 
+    let matchedViaFallback = false;
+
+    if (!existing) {
+      const fxNormOpp = normalizeName(fx.opponent);
+      const fxDay = fxKickoff.toISOString().slice(0, 10);
+
+      if (fxNormOpp) {
+        const scheduledCandidates = await prisma.fixture.findMany({
+          where: {
+            competitionId: targetCompId,
+            status: { not: "COMPLETED" },
+          },
+        });
+
+        const fallbackMatch = scheduledCandidates.find((candidate) => {
+          const candNormOpp = normalizeName(candidate.opponent);
+          if (!candNormOpp) return false;
+
+          const diffMs = Math.abs(
+            candidate.kickoffAt.getTime() - fxKickoff.getTime()
+          );
+          if (candNormOpp === fxNormOpp && diffMs <= FOURTEEN_DAYS_MS) {
+            return true;
+          }
+
+          const candDay = candidate.kickoffAt.toISOString().slice(0, 10);
+          if (
+            candDay === fxDay &&
+            (candNormOpp.includes(fxNormOpp) || fxNormOpp.includes(candNormOpp))
+          ) {
+            return true;
+          }
+
+          return false;
+        });
+
+        if (fallbackMatch) {
+          existing = fallbackMatch;
+          matchedViaFallback = true;
+        }
+      }
+    }
+
     if (existing) {
       if (existing.status !== "COMPLETED") {
         await prisma.fixture.update({
           where: { id: existing.id },
           data: {
-            kickoffAt: new Date(fx.kickoffIso),
+            kickoffAt: fxKickoff,
             ...(fx.venueName ? { venueName: fx.venueName } : {}),
+            ...(matchedViaFallback
+              ? { externalFixtureKey: fx.externalFixtureKey }
+              : {}),
           },
         });
         fixturesUpserted += 1;
@@ -199,7 +250,7 @@ export async function persistLeagueSyncBundle(
           opponent: fx.opponent,
           venueType: fx.venueType,
           venueName: fx.venueName,
-          kickoffAt: new Date(fx.kickoffIso),
+          kickoffAt: fxKickoff,
           durationMins: team.defaultDurationMins,
           externalFixtureKey: fx.externalFixtureKey,
           lineupPeriods: {
