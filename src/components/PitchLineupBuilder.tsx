@@ -27,6 +27,8 @@ import {
   MATCH_FORMATS,
   POSITION_SLOTS_BY_GROUP,
   derivePositionGroup,
+  formatPositionLabel,
+  isSmallSidedFormat,
 } from "@/lib/formats";
 import {
   JerseyIcon,
@@ -72,6 +74,17 @@ const ALL_SLOTS = [
   ...POSITION_SLOTS_BY_GROUP.FWD,
 ];
 
+const SMALL_SIDED_SLOTS: Array<{
+  group: PositionGroup;
+  slot: string;
+  label: string;
+}> = [
+  { group: "GK", slot: "GK", label: "GK" },
+  { group: "DEF", slot: "CB", label: "DEF" },
+  { group: "MID", slot: "CM", label: "MID" },
+  { group: "FWD", slot: "ST", label: "FWD" },
+];
+
 export function PitchLineupBuilder({
   teamId,
   teamSlug,
@@ -114,6 +127,8 @@ export function PitchLineupBuilder({
   canManage: boolean;
 }) {
   const fmtDef = MATCH_FORMATS[format];
+  const isSmallSided = isSmallSidedFormat(format);
+
   const [visibility, setVisibility] =
     useState<LineupVisibility>(initialVisibility);
   const [periods, setPeriods] =
@@ -137,11 +152,11 @@ export function PitchLineupBuilder({
   if (!canManage && visibility === "DRAFT") {
     return (
       <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-10 text-center">
-        <Lock className="mx-auto h-10 w-10 text-team-text" />
+        <Lock className="mx-auto h-10 w-10 text-zinc-400" />
         <h3 className="mt-3 text-lg font-bold text-white">
           Lineup in Manager Draft Mode
         </h3>
-        <p className="mx-auto mt-1.5 max-w-md text-xs text-slate-400">
+        <p className="mx-auto mt-1.5 max-w-md text-xs text-zinc-400">
           Your manager is still finalizing the starting {fmtDef.playersOnPitch}{" "}
           and sub rotations vs {opponent}. Once published, the full visual pitch
           and team sheet will appear right here.
@@ -203,14 +218,13 @@ export function PitchLineupBuilder({
     });
   };
 
-  // Smart 1-click Auto-Fill from Selected / Available Squad!
+  // Smart 1-click Auto-Fill from Selected / Available Squad
   const handleAutoFillLineup = () => {
     const preset =
       fmtDef.formations.find((f) => f.code === activePeriod.formationCode) ??
       fmtDef.formations[0];
     if (!preset) return;
 
-    // Prioritize Selected players, then Available, then Maybe, then remaining squad
     const pool = [...candidates].sort((a, b) => {
       const score = (p: LineupCandidatePlayer) =>
         (p.isSelected ? 100 : 0) +
@@ -230,7 +244,6 @@ export function PitchLineupBuilder({
 
     for (let i = 0; i < preset.slots.length; i++) {
       const slotPreset = preset.slots[i];
-      // Find best matching unused player by exact preferredSlot, then preferredGroup, then any
       const exactMatch = eligible.find(
         (p) =>
           !used.has(p.id) &&
@@ -255,7 +268,8 @@ export function PitchLineupBuilder({
         shirtNumber: chosen.shirtNumber,
         isCaptain: i === 1,
         isGoalkeeper: Boolean(slotPreset.isGoalkeeper),
-        isPenaltyTaker: slotPreset.positionGroup === "FWD" && i === preset.slots.length - 1,
+        isPenaltyTaker:
+          slotPreset.positionGroup === "FWD" && i === preset.slots.length - 1,
         isLeftCorner: false,
         isRightCorner: false,
         isFreeKickTaker: false,
@@ -263,7 +277,6 @@ export function PitchLineupBuilder({
       });
     }
 
-    // Put remaining eligible players onto the bench (up to 7 subs, prioritized by Selected -> Available -> Maybe -> Unreplied)
     const benchCandidates = eligible
       .filter((p) => !used.has(p.id))
       .slice(0, 7);
@@ -294,7 +307,9 @@ export function PitchLineupBuilder({
     setToast(
       `Auto-filled ${activePeriod.formationCode} lineup (${
         newSlots.filter((s) => !s.isBench).length
-      } starters, ${newSlots.filter((s) => s.isBench).length} subs) — click Save Lineup when happy!`
+      } starters, ${
+        newSlots.filter((s) => s.isBench).length
+      } subs) — click Save Lineup when happy.`
     );
   };
 
@@ -340,7 +355,7 @@ export function PitchLineupBuilder({
     setSelectedMemberId(player.id);
   };
 
-  // Tap-to-Swap two players on the sheet (Pitch <-> Pitch or Pitch <-> Bench)
+  // Tap-to-Swap two players on the sheet (Pitch <-> Bench)
   const handleSelectOrSwapSlot = (clickedMemberId: string) => {
     if (!canManage) {
       setSelectedMemberId(
@@ -356,7 +371,6 @@ export function PitchLineupBuilder({
       return;
     }
 
-    // If both are in slots, swap their pitch positions / bench flags!
     const slotA = activePeriod.slots.find(
       (s) => s.squadMemberId === selectedMemberId
     );
@@ -364,8 +378,7 @@ export function PitchLineupBuilder({
       (s) => s.squadMemberId === clickedMemberId
     );
 
-    if (slotA && slotB && (slotA.isBench !== slotB.isBench)) {
-      // Swap Pitch starter <-> Bench sub!
+    if (slotA && slotB && slotA.isBench !== slotB.isBench) {
       updateActivePeriod((prev) => ({
         ...prev,
         slots: prev.slots.map((s) => {
@@ -481,7 +494,6 @@ export function PitchLineupBuilder({
     const nextVis: LineupVisibility =
       visibility === "PUBLISHED" ? "DRAFT" : "PUBLISHED";
     startTransition(async () => {
-      // Save current edits first so published view matches!
       await saveLineupPeriodAction({
         teamId,
         teamSlug,
@@ -528,7 +540,6 @@ export function PitchLineupBuilder({
         defaultLabel
       );
       if (res.periodId) {
-        // Optimistically clone locally so tab opens immediately
         const cloned: SerializedLineupPeriod = {
           id: res.periodId,
           label: defaultLabel,
@@ -564,19 +575,24 @@ export function PitchLineupBuilder({
 
   const handleExportWhatsAppGraphic = async () => {
     if (!exportPosterRef.current) return;
+    // Clear active selection and enter export mode, then wait a frame so selection ring is never baked into PNG
+    setSelectedMemberId(null);
     setIsExporting(true);
     try {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+
       const dataUrl = await toPng(exportPosterRef.current, {
         cacheBust: true,
         pixelRatio: 2,
-        backgroundColor: "#020617",
+        backgroundColor: "#050507",
       });
 
       const fileName = `${teamSlug}-vs-${opponent
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")}-lineup.png`;
 
-      // Try native Web Share API with file on mobile PWAs first
       if (
         typeof navigator !== "undefined" &&
         "canShare" in navigator &&
@@ -605,7 +621,7 @@ export function PitchLineupBuilder({
       link.href = dataUrl;
       link.click();
       setToast(
-        `Downloaded high-res matchday team-sheet graphic (${fileName}) — ready to drop into WhatsApp!`
+        `Downloaded matchday team-sheet graphic (${fileName}) — ready to share.`
       );
     } catch {
       setToast("Could not export lineup graphic — try again.");
@@ -623,6 +639,27 @@ export function PitchLineupBuilder({
     ? candidateById.get(penSlot.squadMemberId) ?? null
     : null;
 
+  const hasPosterFooterContent =
+    bench.length > 0 ||
+    Boolean(captainPlayer) ||
+    Boolean(penPlayer) ||
+    Boolean(activePeriod.rotationNotes?.trim());
+
+  const roleToggleChips = (
+    [
+      ["isCaptain", "Captain (C)", Crown, true],
+      ["isGoalkeeper", "GK Shirt", Shield, true],
+      ["isPenaltyTaker", "Penalties", Target, false],
+      ["isFreeKickTaker", "Free Kicks", Sparkles, false],
+      ...(!isSmallSided
+        ? ([
+            ["isLeftCorner", "Left Corners", Target, false],
+            ["isRightCorner", "Right Corners", Target, false],
+          ] as const)
+        : []),
+    ] as const
+  );
+
   return (
     <div className="space-y-6">
       {/* Top Toolbar: Rotation Period Tabs + Formation + Auto-Fill + Save + Publish + Export PNG */}
@@ -639,24 +676,27 @@ export function PitchLineupBuilder({
                     setActivePeriodId(p.id);
                     setSelectedMemberId(null);
                   }}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? "bg-team-accent text-team-ink"
-                      : "border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                      ? "bg-white text-black"
+                      : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/25 hover:text-white"
                   }`}
                 >
                   {p.label} ({p.formationCode})
                 </button>
-                {canManage && periods.length > 1 && active && p.periodOrder > 0 && (
-                  <button
-                    type="button"
-                    title="Delete rotation tab"
-                    onClick={() => handleDeleteRotationTab(p.id)}
-                    className="ml-1 rounded-lg p-1 text-rose-400 hover:bg-rose-500/15"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                {canManage &&
+                  periods.length > 1 &&
+                  active &&
+                  p.periodOrder > 0 && (
+                    <button
+                      type="button"
+                      title="Delete rotation tab"
+                      onClick={() => handleDeleteRotationTab(p.id)}
+                      className="ml-1 rounded-lg p-1 text-rose-400 hover:bg-rose-500/15"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
               </div>
             );
           })}
@@ -666,7 +706,7 @@ export function PitchLineupBuilder({
               type="button"
               disabled={isPending}
               onClick={handleAddRotationTab}
-              className="inline-flex items-center gap-1 rounded-xl border border-dashed border-slate-700 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-team-accent/50 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-white/[0.14] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-white/30 hover:text-white"
             >
               <Plus className="h-3.5 w-3.5" />
               Sub Rotation Plan
@@ -682,7 +722,7 @@ export function PitchLineupBuilder({
                 value={activePeriod.formationCode}
                 onChange={(e) => handleFormationChange(e.target.value)}
                 aria-label="Select formation preset"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white"
+                className="rounded-lg border border-white/[0.1] bg-[#050507] px-3 py-2 text-xs font-bold text-white"
               >
                 {fmtDef.formations.map((f) => (
                   <option key={f.code} value={f.code}>
@@ -694,9 +734,9 @@ export function PitchLineupBuilder({
               <button
                 type="button"
                 onClick={handleAutoFillLineup}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#050507] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
               >
-                <Wand2 className="h-3.5 w-3.5 text-amber-400" />
+                <Wand2 className="h-3.5 w-3.5 text-zinc-400" />
                 Auto-Fill {fmtDef.shortBadge}
               </button>
 
@@ -704,7 +744,7 @@ export function PitchLineupBuilder({
                 type="button"
                 disabled={isPending}
                 onClick={handleSaveLineup}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow transition hover:opacity-90 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-60"
               >
                 <Save className="h-3.5 w-3.5" />
                 {isPending ? "Saving..." : "Save Lineup"}
@@ -714,21 +754,22 @@ export function PitchLineupBuilder({
                 type="button"
                 disabled={isPending}
                 onClick={handleTogglePublish}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                  visibility === "PUBLISHED"
-                    ? "border border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                    : "border border-amber-500/40 bg-amber-500/15 text-amber-300"
-                }`}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white disabled:opacity-60"
               >
                 {visibility === "PUBLISHED" ? (
                   <>
-                    <Eye className="h-3.5 w-3.5" />
-                    Published (Tap to Draft)
+                    <Eye className="h-3.5 w-3.5 text-zinc-400" />
+                    <span className="rounded border border-white/[0.14] bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      Published
+                    </span>
                   </>
                 ) : (
                   <>
-                    <Lock className="h-3.5 w-3.5" />
-                    Draft (Publish to Squad)
+                    <Lock className="h-3.5 w-3.5 text-zinc-400" />
+                    <span className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Draft
+                    </span>
+                    <span>Publish</span>
                   </>
                 )}
               </button>
@@ -739,16 +780,16 @@ export function PitchLineupBuilder({
             type="button"
             disabled={isExporting || starters.length === 0}
             onClick={handleExportWhatsAppGraphic}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow transition hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-[#050507] px-3.5 py-2 text-xs font-bold text-white transition hover:border-white/30 hover:bg-white/[0.06] disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
-            {isExporting ? "Rendering PNG..." : "WhatsApp Team-Sheet PNG"}
+            {isExporting ? "Rendering PNG..." : "Team-Sheet PNG"}
           </button>
         </div>
       </div>
 
       {toast && (
-        <div className="rounded-xl border border-team-accent/40 bg-team-accent/15 px-4 py-2.5 text-xs font-medium text-white">
+        <div className="rounded-lg border border-white/[0.14] bg-[#111114] px-4 py-2.5 text-xs font-medium text-zinc-100">
           {toast}
         </div>
       )}
@@ -759,16 +800,16 @@ export function PitchLineupBuilder({
         <div className="lg:col-span-7">
           <div
             ref={exportPosterRef}
-            className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950 shadow-2xl"
+            className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#050507] shadow-2xl"
           >
-            {/* Poster Header (Included in exported WhatsApp PNG!) */}
+            {/* Poster Header (Included in exported PNG) */}
             <div
-              className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4"
+              className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4"
               style={{
-                background: `linear-gradient(125deg, ${primaryKitHex}33 0%, #090d16 65%, ${secondaryKitHex}1f 100%)`,
+                background: `linear-gradient(125deg, ${primaryKitHex}33 0%, #050507 65%, ${secondaryKitHex}1f 100%)`,
               }}
             >
-              <div className="flex items-center gap-3.5">
+              <div className="flex min-w-0 items-center gap-3.5">
                 <TeamCrestBadge
                   teamName={teamName}
                   badgeDataUrl={badgeDataUrl}
@@ -777,27 +818,28 @@ export function PitchLineupBuilder({
                   kitPattern={kitPattern}
                   size="md"
                 />
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                <div className="min-w-0">
+                  <div className="truncate text-[10px] font-bold uppercase tracking-widest text-zinc-300">
                     {clubName} • {competitionName}
                   </div>
                   <div className="text-lg font-black tracking-tight text-white sm:text-xl">
                     {teamName}{" "}
-                    <span className="font-semibold text-slate-400">vs</span>{" "}
+                    <span className="font-semibold text-zinc-400">vs</span>{" "}
                     {opponent}
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    {kickoffLabel} • {venueType}
+                  <div className="text-[11px] text-zinc-400">
+                    {kickoffLabel}
+                    {!isSmallSided ? ` • ${venueType}` : ""}
                     {venueName ? ` • ${venueName}` : ""}
                   </div>
                 </div>
               </div>
 
               <div className="shrink-0 text-right">
-                <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-black text-white">
+                <span className="rounded-lg border border-white/[0.12] bg-white/10 px-2.5 py-1 text-xs font-black text-white">
                   {activePeriod.formationCode}
                 </span>
-                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                   {activePeriod.label}
                 </div>
               </div>
@@ -810,7 +852,7 @@ export function PitchLineupBuilder({
                 onPointerMove={handlePitchPointerMove}
                 onPointerUp={handlePitchPointerUp}
                 onPointerLeave={handlePitchPointerUp}
-                className="pitch-stripes relative aspect-[3/4] w-full select-none overflow-hidden rounded-xl border-2 border-white/75 shadow-inner touch-none"
+                className="pitch-stripes relative aspect-[3/4] w-full select-none overflow-hidden rounded-lg border-2 border-white/75 shadow-inner touch-none"
               >
                 {/* Crisp White Pitch Markings SVG */}
                 <svg
@@ -891,13 +933,13 @@ export function PitchLineupBuilder({
 
                 {starters.length === 0 && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                    <div className="rounded-lg bg-slate-950/85 px-5 py-4 backdrop-blur">
+                    <div className="rounded-lg border border-white/[0.1] bg-[#050507]/90 px-5 py-4 backdrop-blur">
                       <p className="text-sm font-bold text-white">
                         No starters placed on the pitch yet
                       </p>
-                      <p className="mt-1 text-xs text-slate-300">
+                      <p className="mt-1 text-xs text-zinc-300">
                         {canManage
-                          ? `Click "Auto-Fill ${fmtDef.shortBadge}" above or tap players from your squad pool on the right!`
+                          ? `Click "Auto-Fill ${fmtDef.shortBadge}" above or tap players from your squad pool on the right.`
                           : "Lineup slots have not been assigned yet."}
                       </p>
                     </div>
@@ -908,7 +950,10 @@ export function PitchLineupBuilder({
                 {starters.map((slot) => {
                   const player = candidateById.get(slot.squadMemberId);
                   if (!player) return null;
-                  const isSelected = selectedMemberId === slot.squadMemberId;
+                  const showSelected =
+                    !isExporting && selectedMemberId === slot.squadMemberId;
+                  const effectiveShirtNum =
+                    slot.shirtNumber ?? player.shirtNumber;
 
                   return (
                     <div
@@ -934,23 +979,25 @@ export function PitchLineupBuilder({
                         dragMovedRef.current = false;
                       }}
                       className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing ${
-                        isSelected ? "z-20 scale-110" : "z-10 hover:scale-105"
+                        showSelected
+                          ? "z-20 scale-110"
+                          : "z-10 hover:scale-105"
                       } flex flex-col items-center transition-transform`}
                     >
                       <div
                         className={`relative rounded-lg p-0.5 ${
-                          isSelected
-                            ? "ring-2 ring-amber-400 bg-slate-950/50"
+                          showSelected
+                            ? "ring-2 ring-white bg-[#050507]/60"
                             : ""
                         }`}
                       >
                         <JerseyIcon
-                          number={slot.shirtNumber ?? player.shirtNumber ?? "—"}
+                          number={effectiveShirtNum ?? ""}
                           primaryHex={
                             slot.isGoalkeeper ? "#f59e0b" : primaryKitHex
                           }
                           secondaryHex={
-                            slot.isGoalkeeper ? "#090d16" : secondaryKitHex
+                            slot.isGoalkeeper ? "#050507" : secondaryKitHex
                           }
                           kitPattern={slot.isGoalkeeper ? "SOLID" : kitPattern}
                           size="md"
@@ -959,7 +1006,7 @@ export function PitchLineupBuilder({
                         {slot.isCaptain && (
                           <span
                             title="Captain"
-                            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] font-black text-slate-950 shadow"
+                            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] font-black text-black shadow"
                           >
                             C
                           </span>
@@ -967,17 +1014,17 @@ export function PitchLineupBuilder({
 
                         {(slot.isPenaltyTaker ||
                           slot.isFreeKickTaker ||
-                          slot.isLeftCorner ||
-                          slot.isRightCorner) && (
-                          <span className="absolute -left-1 -top-1 rounded bg-sky-500 px-1 py-0.2 text-[8px] font-black text-slate-950 shadow">
+                          (!isSmallSided &&
+                            (slot.isLeftCorner || slot.isRightCorner))) && (
+                          <span className="absolute -left-1 -top-1 rounded bg-white px-1 py-0.2 text-[8px] font-black text-black shadow">
                             SP
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-0.5 flex items-center gap-1 rounded-md bg-slate-950/90 px-2 py-0.5 text-[11px] font-bold text-white shadow ring-1 ring-white/15">
-                        <span className="text-[9px] font-extrabold uppercase text-emerald-300">
-                          {slot.slotCode}
+                      <div className="mt-0.5 flex items-center gap-1.5 rounded-md bg-[#050507]/90 px-2 py-0.5 text-[11px] font-bold text-white shadow ring-1 ring-white/15">
+                        <span className="text-[9px] font-extrabold uppercase text-zinc-400">
+                          {formatPositionLabel(format, slot.slotCode)}
                         </span>
                         <span className="truncate">
                           {shortPitchName(player.displayName, player.nickname)}
@@ -989,65 +1036,71 @@ export function PitchLineupBuilder({
               </div>
             </div>
 
-            {/* Poster Footer: Substitutes Bench & Captain / Set-Pieces (Included in PNG!) */}
-            <div className="border-t border-slate-800 bg-slate-950/95 px-5 py-3.5 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-bold uppercase tracking-wider text-slate-400">
-                    Subs ({bench.length}):
-                  </span>
-                  {bench.length === 0 ? (
-                    <span className="text-slate-500">None named</span>
-                  ) : (
-                    bench.map((b) => {
-                      const bp = candidateById.get(b.squadMemberId);
-                      if (!bp) return null;
-                      return (
-                        <span
-                          key={b.squadMemberId}
-                          className="rounded-md bg-slate-900 px-2 py-0.5 font-semibold text-slate-200 ring-1 ring-slate-800"
-                        >
-                          #{b.shirtNumber ?? bp.shirtNumber ?? "—"}{" "}
-                          {shortPitchName(bp.displayName, bp.nickname)}
+            {/* Poster Footer: Substitutes Bench & Captain / Set-Pieces (Hidden when empty) */}
+            {hasPosterFooterContent && (
+              <div className="border-t border-white/[0.08] bg-[#050507] px-5 py-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {bench.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold uppercase tracking-wider text-zinc-400">
+                        Subs ({bench.length}):
+                      </span>
+                      {bench.map((b) => {
+                        const bp = candidateById.get(b.squadMemberId);
+                        if (!bp) return null;
+                        const num = b.shirtNumber ?? bp.shirtNumber;
+                        return (
+                          <span
+                            key={b.squadMemberId}
+                            className="rounded-md border border-white/[0.08] bg-[#111114] px-2 py-0.5 font-semibold text-zinc-200"
+                          >
+                            {num != null ? `#${num} ` : ""}
+                            {shortPitchName(bp.displayName, bp.nickname)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(captainPlayer || penPlayer) && (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
+                      {captainPlayer && (
+                        <span>
+                          <strong className="text-amber-400">Capt:</strong>{" "}
+                          {shortPitchName(
+                            captainPlayer.displayName,
+                            captainPlayer.nickname
+                          )}
                         </span>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                  {captainPlayer && (
-                    <span>
-                      <strong className="text-amber-400">Capt:</strong>{" "}
-                      {shortPitchName(
-                        captainPlayer.displayName,
-                        captainPlayer.nickname
                       )}
-                    </span>
-                  )}
-                  {penPlayer && (
-                    <span>
-                      <strong className="text-sky-400">Pens:</strong>{" "}
-                      {shortPitchName(penPlayer.displayName, penPlayer.nickname)}
-                    </span>
+                      {penPlayer && (
+                        <span>
+                          <strong className="text-white">Pens:</strong>{" "}
+                          {shortPitchName(
+                            penPlayer.displayName,
+                            penPlayer.nickname
+                          )}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
-              </div>
 
-              {activePeriod.rotationNotes && (
-                <div className="mt-2 border-t border-slate-900 pt-2 text-[11px] text-slate-400">
-                  <strong className="text-slate-300">Rotation Plan:</strong>{" "}
-                  {activePeriod.rotationNotes}
-                </div>
-              )}
-            </div>
+                {activePeriod.rotationNotes?.trim() && (
+                  <div className="mt-2 border-t border-white/[0.06] pt-2 text-[11px] text-zinc-400">
+                    <strong className="text-zinc-200">Rotation Plan:</strong>{" "}
+                    {activePeriod.rotationNotes}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {canManage && (
-            <p className="mt-2 text-center text-[11px] text-slate-400">
+            <p className="mt-2 text-center text-[11px] text-zinc-400">
               Tip: Drag any shirt freely on the pitch, or tap a starter then tap
               a sub to swap them instantly.{" "}
-              <strong className="text-slate-200">
+              <strong className="text-zinc-200">
                 ({starters.length}/{fmtDef.playersOnPitch} starters placed)
               </strong>
             </p>
@@ -1058,34 +1111,46 @@ export function PitchLineupBuilder({
         <div className="space-y-5 lg:col-span-5">
           {/* Selected Player Tactical Roles & Instructions Inspector */}
           {selectedSlot && selectedPlayerInfo && (
-            <div className="rounded-lg border border-amber-500/40 bg-slate-900/95 p-4 shadow-lg">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+            <div className="rounded-lg border border-white/[0.16] bg-[#111114] p-4 shadow-lg">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     Player Tactical Role & Instructions
                   </div>
-                  <h3 className="text-base font-extrabold text-white">
-                    #{selectedSlot.shirtNumber ?? selectedPlayerInfo.shirtNumber ?? "—"}{" "}
-                    {getPrimaryPlayerName(
-                      selectedPlayerInfo.displayName,
-                      selectedPlayerInfo.nickname
-                    )}{" "}
+                  <h3 className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-base font-extrabold text-white">
+                    <span>
+                      {(selectedSlot.shirtNumber ??
+                        selectedPlayerInfo.shirtNumber) != null
+                        ? `#${
+                            selectedSlot.shirtNumber ??
+                            selectedPlayerInfo.shirtNumber
+                          } `
+                        : ""}
+                      {getPrimaryPlayerName(
+                        selectedPlayerInfo.displayName,
+                        selectedPlayerInfo.nickname
+                      )}
+                    </span>
                     {hasDistinctNickname(
                       selectedPlayerInfo.displayName,
                       selectedPlayerInfo.nickname
                     ) && (
-                      <span className="text-xs font-medium text-slate-400">
-                        ({selectedPlayerInfo.displayName}){" "}
+                      <span className="text-xs font-medium text-zinc-400">
+                        ({selectedPlayerInfo.displayName})
                       </span>
                     )}
-                    <span className="text-xs font-semibold text-slate-400">
-                      ({selectedSlot.isBench ? "Bench Sub" : selectedSlot.slotCode})
+                    <span className="text-xs font-semibold text-zinc-400">
+                      (
+                      {selectedSlot.isBench
+                        ? "Bench Sub"
+                        : formatPositionLabel(format, selectedSlot.slotCode)}
+                      )
                     </span>
                   </h3>
                 </div>
 
                 {canManage && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() =>
@@ -1100,7 +1165,7 @@ export function PitchLineupBuilder({
                         selectedSlot.isBench &&
                         starters.length >= fmtDef.playersOnPitch
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white disabled:opacity-40"
                     >
                       <ArrowLeftRight className="h-3 w-3" />
                       {selectedSlot.isBench ? "Move to Pitch" : "Send to Bench"}
@@ -1120,29 +1185,52 @@ export function PitchLineupBuilder({
                 <div className="mt-3.5 space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-400">
-                        Position Slot ({derivePositionGroup(selectedSlot.slotCode)})
+                      <label className="block text-[11px] font-medium text-zinc-400">
+                        Position ({derivePositionGroup(selectedSlot.slotCode)})
                       </label>
-                      <select
-                        value={selectedSlot.slotCode}
-                        onChange={(e) =>
-                          updateSelectedSlot({
-                            slotCode: e.target.value,
-                            isGoalkeeper: e.target.value === "GK",
-                          })
-                        }
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-white"
-                      >
-                        {ALL_SLOTS.map((sl) => (
-                          <option key={sl} value={sl}>
-                            {sl} ({derivePositionGroup(sl)})
-                          </option>
-                        ))}
-                      </select>
+                      {isSmallSided ? (
+                        <select
+                          value={derivePositionGroup(selectedSlot.slotCode)}
+                          onChange={(e) => {
+                            const nextGroup = e.target.value as PositionGroup;
+                            const mapped = SMALL_SIDED_SLOTS.find(
+                              (o) => o.group === nextGroup
+                            );
+                            updateSelectedSlot({
+                              slotCode: mapped?.slot ?? "CM",
+                              isGoalkeeper: nextGroup === "GK",
+                            });
+                          }}
+                          className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs font-bold text-white"
+                        >
+                          {SMALL_SIDED_SLOTS.map((opt) => (
+                            <option key={opt.group} value={opt.group}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <select
+                          value={selectedSlot.slotCode}
+                          onChange={(e) =>
+                            updateSelectedSlot({
+                              slotCode: e.target.value,
+                              isGoalkeeper: e.target.value === "GK",
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs font-bold text-white"
+                        >
+                          {ALL_SLOTS.map((sl) => (
+                            <option key={sl} value={sl}>
+                              {sl} ({derivePositionGroup(sl)})
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-400">
+                      <label className="block text-[11px] font-medium text-zinc-400">
                         Matchday Shirt #
                       </label>
                       <input
@@ -1155,23 +1243,14 @@ export function PitchLineupBuilder({
                               : null,
                           })
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                        className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs text-white"
                       />
                     </div>
                   </div>
 
                   {/* Role & Set-Piece Chips */}
                   <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
-                    {(
-                      [
-                        ["isCaptain", "Captain (C)", Crown, true],
-                        ["isGoalkeeper", "GK Shirt", Shield, true],
-                        ["isPenaltyTaker", "Penalties", Target, false],
-                        ["isFreeKickTaker", "Free Kicks", Sparkles, false],
-                        ["isLeftCorner", "Left Corners", Target, false],
-                        ["isRightCorner", "Right Corners", Target, false],
-                      ] as const
-                    ).map(([field, lbl, Icon, exclusive]) => {
+                    {roleToggleChips.map(([field, lbl, Icon, exclusive]) => {
                       const active = selectedSlot[field];
                       return (
                         <button
@@ -1185,8 +1264,8 @@ export function PitchLineupBuilder({
                           }
                           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
                             active
-                              ? "bg-amber-400 text-slate-950"
-                              : "border border-slate-700 bg-slate-950 text-slate-300"
+                              ? "bg-white text-black"
+                              : "border border-white/[0.1] bg-[#050507] text-zinc-300 hover:border-white/25 hover:text-white"
                           }`}
                         >
                           <Icon className="h-3 w-3" />
@@ -1197,7 +1276,7 @@ export function PitchLineupBuilder({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-400">
+                    <label className="block text-[11px] font-medium text-zinc-400">
                       Individual Tactical Instruction
                     </label>
                     <input
@@ -1206,19 +1285,19 @@ export function PitchLineupBuilder({
                       onChange={(e) =>
                         updateSelectedSlot({ tacticalNote: e.target.value })
                       }
-                      placeholder="e.g. Man-mark #10 on defensive corners"
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                      placeholder="e.g. Track runner on far post"
+                      className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-600"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="mt-3 text-xs text-slate-300">
+                <div className="mt-3 text-xs text-zinc-300">
                   {selectedSlot.tacticalNote ? (
                     <p>
                       <strong>Instruction:</strong> {selectedSlot.tacticalNote}
                     </p>
                   ) : (
-                    <p className="text-slate-500">
+                    <p className="text-zinc-500">
                       No specific tactical note set for this player.
                     </p>
                   )}
@@ -1232,7 +1311,7 @@ export function PitchLineupBuilder({
             <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                     Tab Name
                   </label>
                   <input
@@ -1244,11 +1323,11 @@ export function PitchLineupBuilder({
                         label: e.target.value,
                       }))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                    className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                     Planned Sub Swaps / Notes
                   </label>
                   <input
@@ -1260,8 +1339,8 @@ export function PitchLineupBuilder({
                         rotationNotes: e.target.value,
                       }))
                     }
-                    placeholder="e.g. 60m: Alex on for Marcus at RCM"
-                    className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                    placeholder="e.g. 60m: Alex on for Marcus"
+                    className="mt-1 w-full rounded-lg border border-white/[0.1] bg-[#050507] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-600"
                   />
                 </div>
               </div>
@@ -1270,11 +1349,11 @@ export function PitchLineupBuilder({
 
           {/* Substitutes Bench Interactive List */}
           <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
               Substitutes Bench ({bench.length})
             </h3>
             {bench.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-zinc-500">
                 No substitutes on the bench yet.
               </p>
             ) : (
@@ -1283,19 +1362,20 @@ export function PitchLineupBuilder({
                   const player = candidateById.get(b.squadMemberId);
                   if (!player) return null;
                   const isSel = selectedMemberId === b.squadMemberId;
+                  const num = b.shirtNumber ?? player.shirtNumber;
                   return (
                     <div
                       key={b.squadMemberId}
                       onClick={() => handleSelectOrSwapSlot(b.squadMemberId)}
-                      className={`flex cursor-pointer items-center justify-between rounded-xl border p-2.5 transition ${
+                      className={`flex cursor-pointer items-center justify-between rounded-lg border p-2.5 transition ${
                         isSel
-                          ? "border-amber-400 bg-amber-500/10"
-                          : "border-slate-800 bg-slate-950/75 hover:border-slate-700"
+                          ? "border-white bg-white/[0.06]"
+                          : "border-white/[0.08] bg-[#050507] hover:border-white/25"
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <JerseyIcon
-                          number={b.shirtNumber ?? player.shirtNumber ?? "—"}
+                          number={num ?? ""}
                           primaryHex={primaryKitHex}
                           secondaryHex={secondaryKitHex}
                           kitPattern={kitPattern}
@@ -1311,20 +1391,20 @@ export function PitchLineupBuilder({
                               player.displayName,
                               player.nickname
                             ) && (
-                              <span className="ml-1 font-normal text-slate-400">
+                              <span className="ml-1 font-normal text-zinc-400">
                                 ({player.displayName})
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400">
-                            {b.slotCode}
+                          <div className="text-[11px] text-zinc-400">
+                            {formatPositionLabel(format, b.slotCode)}
                             {b.tacticalNote ? ` • "${b.tacticalNote}"` : ""}
                           </div>
                         </div>
                       </div>
 
                       {canManage && (
-                        <span className="text-[11px] font-semibold text-team-text">
+                        <span className="text-[11px] font-semibold text-zinc-300">
                           {selectedMemberId && !isSel
                             ? "Tap to Swap"
                             : "Edit / Swap"}
@@ -1340,44 +1420,45 @@ export function PitchLineupBuilder({
           {/* Unassigned Squad Pool (Managers Only) */}
           {canManage && (
             <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
                 Squad Pool ({unassignedPool.length} unassigned)
               </h3>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Tap <strong>+ Pitch</strong> or <strong>+ Bench</strong> to add
-                players onto this team sheet.
+              <p className="mt-0.5 text-[11px] text-zinc-400">
+                Tap <strong className="text-white">+ Pitch</strong> or{" "}
+                <strong className="text-white">+ Bench</strong> to add players
+                onto this team sheet.
               </p>
 
               <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
                 {unassignedPool.map((p) => (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#050507] px-3 py-2"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <span className="truncate text-xs font-bold text-white">
-                          #{p.shirtNumber ?? "—"}{" "}
+                          {p.shirtNumber != null ? `#${p.shirtNumber} ` : ""}
                           {getPrimaryPlayerName(p.displayName, p.nickname)}
                           {hasDistinctNickname(p.displayName, p.nickname) && (
-                            <span className="ml-1 font-normal text-slate-400">
+                            <span className="ml-1 font-normal text-zinc-400">
                               ({p.displayName})
                             </span>
                           )}
                         </span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
-                          {p.preferredSlot}
+                        <span className="shrink-0 rounded border border-white/[0.08] bg-[#111114] px-1.5 py-0.5 text-[10px] font-bold text-zinc-300">
+                          {isSmallSided ? p.preferredGroup : p.preferredSlot}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="mt-0.5 text-[10px] text-zinc-400">
                         {p.isSelected ? "Selected • " : ""}
                         {p.rsvpStatus === "AVAILABLE"
-                          ? "✅ Available"
+                          ? "Available"
                           : p.rsvpStatus === "MAYBE"
-                          ? "🤔 Maybe"
+                          ? "Maybe"
                           : p.rsvpStatus === "UNAVAILABLE"
-                          ? "❌ Out"
-                          : "⏳ No RSVP"}
+                          ? "Out"
+                          : "No RSVP"}
                       </div>
                     </div>
 
@@ -1386,7 +1467,7 @@ export function PitchLineupBuilder({
                         <button
                           type="button"
                           onClick={() => handleAddPlayerToSheet(p, false)}
-                          className="rounded-lg bg-team-accent px-2.5 py-1 text-[11px] font-bold text-team-ink hover:opacity-90"
+                          className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-black transition hover:bg-zinc-200"
                         >
                           + Pitch
                         </button>
@@ -1394,7 +1475,7 @@ export function PitchLineupBuilder({
                       <button
                         type="button"
                         onClick={() => handleAddPlayerToSheet(p, true)}
-                        className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                        className="rounded-lg border border-white/[0.12] bg-[#111114] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
                       >
                         + Bench
                       </button>
