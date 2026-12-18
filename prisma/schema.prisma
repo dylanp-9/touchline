@@ -217,6 +217,12 @@ model Team {
   defaultRsvpCutoffHours   Int?
   statConfig               Json?
 
+  // Optional Squad Tools
+  enableGkRotation         Boolean         @default(false)
+  enableKitBagTracker      Boolean         @default(false)
+  kitBagHolderMemberId     String?
+  kitBagUpdatedAt          DateTime?
+
   // Match Fee Configuration (all values strictly integer pence)
   matchFeeMode             MatchFeeMode    @default(FLAT_MATCH_FEE)
   starterFeePence          Int             @default(700)
@@ -270,6 +276,9 @@ model SquadMember {
   claimStatus        ClaimStatus      @default(APPROVED)
   isSelfCreatedClaim Boolean          @default(false)
   isActive           Boolean          @default(true)
+  gkTurnsCount       Int              @default(0)
+  lastGkAt           DateTime?
+  gkRotationExcluded Boolean          @default(false)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 

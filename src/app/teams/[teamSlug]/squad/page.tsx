@@ -9,6 +9,7 @@ import { resolveTeamStatConfig } from "@/lib/stat-config";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   SquadRosterManager,
+  type ClubCandidateRow,
   type SquadMemberRow,
 } from "@/components/SquadRosterManager";
 
@@ -23,7 +24,13 @@ export default async function TeamSquadPage({
   const team = await prisma.team.findUnique({
     where: { slug: teamSlug },
     include: {
-      club: true,
+      club: {
+        include: {
+          teams: {
+            select: { id: true },
+          },
+        },
+      },
       squad: {
         orderBy: [
           { memberType: "asc" },
@@ -53,9 +60,16 @@ export default async function TeamSquadPage({
   }
 
   const activeSeason = team.seasons[0] ?? null;
+  const clubTeamCount = team.club.teams.length;
 
-  const [access, navTeams, ledgerGroups, appearanceStats, seasonOffsets] =
-    await Promise.all([
+  const [
+    access,
+    navTeams,
+    ledgerGroups,
+    appearanceStats,
+    seasonOffsets,
+    siblingMembers,
+  ] = await Promise.all([
       getUserTeamAccess(user.id, team.id),
       getUserAccessibleTeams(user.id),
       prisma.ledgerEntry.groupBy({
@@ -100,6 +114,34 @@ export default async function TeamSquadPage({
               goals: true,
               assists: true,
               motm: true,
+            },
+          })
+        : Promise.resolve([]),
+      clubTeamCount >= 2
+        ? prisma.squadMember.findMany({
+            where: {
+              isActive: true,
+              team: {
+                clubId: team.clubId,
+                id: { not: team.id },
+              },
+            },
+            orderBy: [{ displayName: "asc" }],
+            select: {
+              id: true,
+              userId: true,
+              displayName: true,
+              nickname: true,
+              shirtNumber: true,
+              preferredGroup: true,
+              preferredSlot: true,
+              team: {
+                select: {
+                  id: true,
+                  name: true,
+                  format: true,
+                },
+              },
             },
           })
         : Promise.resolve([]),
@@ -185,6 +227,9 @@ export default async function TeamSquadPage({
       seasonSubTierAmountPence: m.seasonSubTier?.amountPence ?? null,
       // Everyone can see outstanding amounts owed (< 0); positive prepaid credits stay private to self & Treasurer/Manager
       balancePence: canSeeFullBal ? rawBal : Math.min(0, rawBal),
+      gkTurnsCount: m.gkTurnsCount,
+      lastGkAt: m.lastGkAt ? m.lastGkAt.toISOString() : null,
+      gkRotationExcluded: m.gkRotationExcluded,
       stats: {
         apps: Math.max(0, rawStats?.apps ?? 0),
         goals: Math.max(0, rawStats?.goals ?? 0),
@@ -193,6 +238,37 @@ export default async function TeamSquadPage({
       },
     };
   });
+
+  const currentUserIds = new Set(
+    team.squad.filter((m) => m.userId !== null).map((m) => m.userId as string)
+  );
+  const currentNamesLower = new Set(
+    team.squad.map((m) => m.displayName.trim().toLowerCase())
+  );
+
+  const candidateMap = new Map<string, ClubCandidateRow>();
+  for (const sm of siblingMembers) {
+    const normName = sm.displayName.trim().toLowerCase();
+    if (sm.userId && currentUserIds.has(sm.userId)) continue;
+    if (!sm.userId && currentNamesLower.has(normName)) continue;
+    const dedupeKey = sm.userId ? `u:${sm.userId}` : `n:${normName}`;
+    const existing = candidateMap.get(dedupeKey);
+    if (!existing || (!existing.isClaimed && sm.userId !== null)) {
+      candidateMap.set(dedupeKey, {
+        sourceMemberId: sm.id,
+        userId: sm.userId,
+        displayName: sm.displayName,
+        nickname: sm.nickname,
+        shirtNumber: sm.shirtNumber,
+        preferredGroup: sm.preferredGroup,
+        preferredSlot: sm.preferredSlot,
+        isClaimed: sm.userId !== null,
+        sourceTeamName: sm.team.name,
+        sourceTeamFormatBadge: MATCH_FORMATS[sm.team.format].shortBadge,
+      });
+    }
+  }
+  const clubCandidates = Array.from(candidateMap.values());
 
   const unclaimedCount = team.squad.filter(
     (m) => m.memberType === "SQUAD" && m.userId === null
@@ -235,6 +311,14 @@ export default async function TeamSquadPage({
         secondaryKitHex={team.secondaryKitHex}
         kitPattern={team.kitPattern}
         members={memberRows}
+        clubTeamCount={clubTeamCount}
+        clubCandidates={clubCandidates}
+        enableGkRotation={team.enableGkRotation}
+        enableKitBagTracker={team.enableKitBagTracker}
+        kitBagHolderMemberId={team.kitBagHolderMemberId}
+        kitBagUpdatedAt={
+          team.kitBagUpdatedAt ? team.kitBagUpdatedAt.toISOString() : null
+        }
         subTiers={activeSeason?.subTiers ?? []}
         statConfig={statConfig}
         canManage={access.isManager}

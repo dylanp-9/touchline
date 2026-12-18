@@ -28,14 +28,26 @@ import {
   LayoutList,
   BadgeCheck,
   Filter,
+  Wrench,
+  GitMerge,
+  Shirt,
+  Plus,
+  Minus,
+  Building2,
 } from "lucide-react";
 import {
   addSquadMemberAction,
   approveSquadClaimAction,
+  assignKitBagHolderAction,
+  logGkTurnAction,
+  mergeSquadMembersAction,
+  pullClubMemberToTeamAction,
   rejectSquadClaimAction,
   removeSquadMemberAction,
   resetSquadMemberLoginAction,
+  toggleGkRotationExcludedAction,
   updateSquadMemberAction,
+  updateTeamSquadToolsAction,
 } from "@/app/actions/squad";
 import { generatePlayerPasswordResetLinkAction } from "@/app/actions/password-reset";
 import { derivePositionGroup } from "@/lib/formats";
@@ -85,7 +97,23 @@ export interface SquadMemberRow {
   seasonSubTierName: string | null;
   seasonSubTierAmountPence: number | null;
   balancePence: number;
+  gkTurnsCount: number;
+  lastGkAt: string | null;
+  gkRotationExcluded: boolean;
   stats?: PlayerStatSummary;
+}
+
+export interface ClubCandidateRow {
+  sourceMemberId: string;
+  userId: string | null;
+  displayName: string;
+  nickname: string | null;
+  shirtNumber: number | null;
+  preferredGroup: PositionGroup;
+  preferredSlot: string;
+  isClaimed: boolean;
+  sourceTeamName: string;
+  sourceTeamFormatBadge: string;
 }
 
 export interface SubTierOption {
@@ -121,6 +149,12 @@ export function SquadRosterManager({
   secondaryKitHex,
   kitPattern = "SOLID",
   members,
+  clubTeamCount = 1,
+  clubCandidates = [],
+  enableGkRotation = false,
+  enableKitBagTracker = false,
+  kitBagHolderMemberId = null,
+  kitBagUpdatedAt = null,
   subTiers,
   statConfig = DEFAULT_TEAM_STAT_CONFIG,
   canManage,
@@ -137,6 +171,12 @@ export function SquadRosterManager({
   secondaryKitHex: string;
   kitPattern?: KitPattern;
   members: SquadMemberRow[];
+  clubTeamCount?: number;
+  clubCandidates?: ClubCandidateRow[];
+  enableGkRotation?: boolean;
+  enableKitBagTracker?: boolean;
+  kitBagHolderMemberId?: string | null;
+  kitBagUpdatedAt?: string | null;
   subTiers: SubTierOption[];
   statConfig?: TeamStatConfig;
   canManage: boolean;
@@ -144,7 +184,10 @@ export function SquadRosterManager({
   currentUserId: string;
 }) {
   const isSmallSided =
-    teamFormat === "FIVE_A_SIDE" || teamFormat === "SEVEN_A_SIDE";
+    teamFormat === "FIVE_A_SIDE" ||
+    teamFormat === "SIX_A_SIDE" ||
+    teamFormat === "SEVEN_A_SIDE";
+  const showClubPoolTab = clubTeamCount >= 2 || clubCandidates.length > 0;
   const [localMembers, setLocalMembers] = useState<SquadMemberRow[]>(members);
   useEffect(() => {
     setLocalMembers((prev) => {
@@ -162,7 +205,11 @@ export function SquadRosterManager({
   const [pendingAddCount, setPendingAddCount] = useState(0);
   const isAdding = pendingAddCount > 0;
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const [addMode, setAddMode] = useState<MemberType>("SQUAD");
+  const [addTab, setAddTab] = useState<"SQUAD" | "GUEST" | "CLUB">("SQUAD");
+  const addMode: MemberType = addTab === "GUEST" ? "GUEST" : "SQUAD";
+  const [addDisplayName, setAddDisplayName] = useState("");
+  const [clubSearch, setClubSearch] = useState("");
+  const [pullingMemberId, setPullingMemberId] = useState<string | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [filterTab, setFilterTab] = useState<
@@ -170,22 +217,82 @@ export function SquadRosterManager({
   >("ALL");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  // Optional Team Tools state
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsPopoverRef = useRef<HTMLDivElement>(null);
+  const [gkRotationEnabled, setGkRotationEnabled] = useState(enableGkRotation);
+  const [kitBagEnabled, setKitBagEnabled] = useState(enableKitBagTracker);
+  const [gkRotaOpen, setGkRotaOpen] = useState(false);
+  const [gkUpdatingId, setGkUpdatingId] = useState<string | null>(null);
+  const [localKitHolderId, setLocalKitHolderId] = useState<string | null>(
+    kitBagHolderMemberId
+  );
+  const [localKitUpdatedAt, setLocalKitUpdatedAt] = useState<string | null>(
+    kitBagUpdatedAt
+  );
+  const [kitPickerOpen, setKitPickerOpen] = useState(false);
+  const kitPickerRef = useRef<HTMLDivElement>(null);
+  const [copiedKitBagWa, setCopiedKitBagWa] = useState(false);
+
+  // Merge duplicate profile state
+  const [mergeTargetBySource, setMergeTargetBySource] = useState<
+    Record<string, string>
+  >({});
+  const [confirmMergeSourceId, setConfirmMergeSourceId] = useState<
+    string | null
+  >(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [isMerging, setIsMerging] = useState(false);
+
+  useEffect(() => {
+    setGkRotationEnabled(enableGkRotation);
+  }, [enableGkRotation]);
+  useEffect(() => {
+    setKitBagEnabled(enableKitBagTracker);
+  }, [enableKitBagTracker]);
+  useEffect(() => {
+    setLocalKitHolderId(kitBagHolderMemberId);
+  }, [kitBagHolderMemberId]);
+  useEffect(() => {
+    setLocalKitUpdatedAt(kitBagUpdatedAt);
+  }, [kitBagUpdatedAt]);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"compact" | "detailed">("compact");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!filterOpen) return;
+    if (!filterOpen && !toolsOpen && !kitPickerOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (
+        filterOpen &&
         filterPopoverRef.current &&
         !filterPopoverRef.current.contains(e.target as Node)
       ) {
         setFilterOpen(false);
       }
+      if (
+        toolsOpen &&
+        toolsPopoverRef.current &&
+        !toolsPopoverRef.current.contains(e.target as Node)
+      ) {
+        setToolsOpen(false);
+      }
+      if (
+        kitPickerOpen &&
+        kitPickerRef.current &&
+        !kitPickerRef.current.contains(e.target as Node)
+      ) {
+        setKitPickerOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFilterOpen(false);
+      if (e.key === "Escape") {
+        setFilterOpen(false);
+        setToolsOpen(false);
+        setKitPickerOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKeyDown);
@@ -193,7 +300,7 @@ export function SquadRosterManager({
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [filterOpen]);
+  }, [filterOpen, toolsOpen, kitPickerOpen]);
   const [resetLinkByMember, setResetLinkByMember] = useState<
     Record<string, string>
   >({});
@@ -293,10 +400,14 @@ export function SquadRosterManager({
       seasonSubTierName: matchedTier?.name ?? null,
       seasonSubTierAmountPence: matchedTier?.amountPence ?? null,
       balancePence: optimisticBalance,
+      gkTurnsCount: 0,
+      lastGkAt: null,
+      gkRotationExcluded: false,
     };
 
     // Reset & refocus immediately so back-to-back entries never stall
     form.reset();
+    setAddDisplayName("");
     nameInputRef.current?.focus();
 
     setAddFeedback(null);
@@ -375,9 +486,203 @@ export function SquadRosterManager({
     });
   };
 
+  const handlePullClubMember = async (candidate: ClubCandidateRow) => {
+    setPullingMemberId(candidate.sourceMemberId);
+    setAddFeedback(null);
+    try {
+      const res = await pullClubMemberToTeamAction({
+        teamId,
+        teamSlug,
+        sourceMemberId: candidate.sourceMemberId,
+      });
+      if (res.error) {
+        setAddFeedback({ error: res.error });
+      } else if (res.player) {
+        const added = res.player;
+        setLocalMembers((prev) =>
+          prev.some((m) => m.id === added.id) ? prev : [...prev, added]
+        );
+        setAddFeedback({ success: res.success });
+      }
+    } catch {
+      setAddFeedback({ error: "Failed to add player from club." });
+    } finally {
+      setPullingMemberId(null);
+    }
+  };
+
+  const handleToggleTool = async (
+    tool: "gkRotation" | "kitBag",
+    nextVal: boolean
+  ) => {
+    if (tool === "gkRotation") {
+      setGkRotationEnabled(nextVal);
+      await updateTeamSquadToolsAction({
+        teamId,
+        teamSlug,
+        enableGkRotation: nextVal,
+      });
+    } else {
+      setKitBagEnabled(nextVal);
+      await updateTeamSquadToolsAction({
+        teamId,
+        teamSlug,
+        enableKitBagTracker: nextVal,
+      });
+    }
+  };
+
+  const handleLogGkTurn = async (memberId: string, delta: number) => {
+    setGkUpdatingId(memberId);
+    setLocalMembers((prev) =>
+      prev.map((m) => {
+        if (m.id !== memberId) return m;
+        const nextCount =
+          delta === 0 ? 0 : Math.max(0, m.gkTurnsCount + delta);
+        const nextLastGkAt =
+          delta > 0
+            ? new Date().toISOString()
+            : nextCount === 0
+            ? null
+            : m.lastGkAt;
+        return { ...m, gkTurnsCount: nextCount, lastGkAt: nextLastGkAt };
+      })
+    );
+    try {
+      const res = await logGkTurnAction({ teamId, teamSlug, memberId, delta });
+      if (typeof res.gkTurnsCount === "number") {
+        setLocalMembers((prev) =>
+          prev.map((m) =>
+            m.id === memberId
+              ? {
+                  ...m,
+                  gkTurnsCount: res.gkTurnsCount!,
+                  lastGkAt: res.lastGkAt ?? null,
+                }
+              : m
+          )
+        );
+      }
+    } finally {
+      setGkUpdatingId(null);
+    }
+  };
+
+  const handleToggleGkExcluded = async (
+    memberId: string,
+    excluded: boolean
+  ) => {
+    setGkUpdatingId(memberId);
+    setLocalMembers((prev) =>
+      prev.map((m) =>
+        m.id === memberId ? { ...m, gkRotationExcluded: excluded } : m
+      )
+    );
+    try {
+      await toggleGkRotationExcludedAction({
+        teamId,
+        teamSlug,
+        memberId,
+        excluded,
+      });
+    } finally {
+      setGkUpdatingId(null);
+    }
+  };
+
+  const handleAssignKitBag = async (memberId: string | null) => {
+    setKitPickerOpen(false);
+    setLocalKitHolderId(memberId);
+    setLocalKitUpdatedAt(memberId ? new Date().toISOString() : null);
+    const res = await assignKitBagHolderAction({ teamId, teamSlug, memberId });
+    if (!res.error) {
+      setLocalKitHolderId(res.kitBagHolderMemberId ?? null);
+      setLocalKitUpdatedAt(res.kitBagUpdatedAt ?? null);
+    }
+  };
+
+  const handleMergeMembers = async (sourceMemberId: string) => {
+    const targetMemberId = mergeTargetBySource[sourceMemberId];
+    if (!targetMemberId) return;
+    setIsMerging(true);
+    setMergeError(null);
+    try {
+      const res = await mergeSquadMembersAction({
+        teamId,
+        teamSlug,
+        sourceMemberId,
+        targetMemberId,
+      });
+      if (res.error) {
+        setMergeError(res.error);
+      } else {
+        setLocalMembers((prev) => prev.filter((m) => m.id !== sourceMemberId));
+        setConfirmMergeSourceId(null);
+        setEditingId(null);
+      }
+    } catch {
+      setMergeError("Failed to merge profiles. Please try again.");
+    } finally {
+      setIsMerging(false);
+    }
+  };
+
   const pendingMembers = optimisticMembers.filter(
     (m) => m.userId !== null && m.claimStatus === "PENDING"
   );
+
+  // Remaining sibling club candidates not yet on this team
+  const existingUserIds = new Set(
+    optimisticMembers
+      .filter((m) => m.userId !== null)
+      .map((m) => m.userId as string)
+  );
+  const existingNamesLower = new Set(
+    optimisticMembers.map((m) => m.displayName.trim().toLowerCase())
+  );
+  const availableClubCandidates = clubCandidates.filter((c) => {
+    if (c.userId && existingUserIds.has(c.userId)) return false;
+    if (!c.userId && existingNamesLower.has(c.displayName.trim().toLowerCase()))
+      return false;
+    if (clubSearch.trim()) {
+      const q = clubSearch.trim().toLowerCase();
+      return (
+        c.displayName.toLowerCase().includes(q) ||
+        (c.nickname ?? "").toLowerCase().includes(q) ||
+        c.sourceTeamName.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  // GK Rotation ordering: active SQUAD non-excluded, lowest count -> oldest/null lastGkAt -> displayName
+  const gkSquadMembers = optimisticMembers.filter(
+    (m) => m.memberType === "SQUAD"
+  );
+  const gkEligibleSorted = gkSquadMembers
+    .filter((m) => !m.gkRotationExcluded)
+    .sort((a, b) => {
+      if (a.gkTurnsCount !== b.gkTurnsCount) {
+        return a.gkTurnsCount - b.gkTurnsCount;
+      }
+      const aTime = a.lastGkAt ? new Date(a.lastGkAt).getTime() : 0;
+      const bTime = b.lastGkAt ? new Date(b.lastGkAt).getTime() : 0;
+      if (aTime !== bTime) return aTime - bTime;
+      return a.displayName.localeCompare(b.displayName);
+    });
+  const gkExcludedMembers = gkSquadMembers
+    .filter((m) => m.gkRotationExcluded)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const gkUpNext = gkEligibleSorted[0] ?? null;
+
+  const kitBagHolder =
+    optimisticMembers.find((m) => m.id === localKitHolderId) ?? null;
+  const kitBagDateLabel = localKitUpdatedAt
+    ? new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+      }).format(new Date(localKitUpdatedAt))
+    : null;
 
   const filteredMembers = optimisticMembers.filter((m) => {
     if (filterTab === "ALL") return true;
@@ -396,12 +701,12 @@ export function SquadRosterManager({
         <button
           type="button"
           onClick={() => setShowInviteModal(true)}
-          className="press inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:border-white/[0.24]"
+          className="press inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:border-white/[0.24]"
         >
-          <Share2 className="h-3.5 w-3.5 text-team-text" />
+          <Share2 className="h-3.5 w-3.5 text-zinc-300" />
           Invite / Claim Link
           {unclaimedCount > 0 && (
-            <span className="num rounded-full bg-team-accent/25 px-1.5 py-0.5 text-[10px] font-bold text-team-text">
+            <span className="num rounded-sm bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-200">
               {unclaimedCount}
             </span>
           )}
@@ -414,7 +719,7 @@ export function SquadRosterManager({
               setAddFeedback(null);
               setShowAddModal(true);
             }}
-            className="press inline-flex items-center gap-1.5 rounded-full bg-team-accent px-4 py-2 text-xs font-bold text-team-ink transition hover:opacity-90"
+            className="press inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-bold text-black transition hover:bg-zinc-200"
           >
             <UserPlus className="h-3.5 w-3.5" />
             Add Player
@@ -424,15 +729,15 @@ export function SquadRosterManager({
 
       {/* Manager Approval Queue for Pending Account Claims */}
       {canManage && pendingMembers.length > 0 && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 sm:p-5">
+        <div className="rounded-lg border border-amber-500/35 bg-[#111114] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-amber-300" />
+              <UserCheck className="h-4 w-4 text-amber-400" />
               <h2 className="text-sm font-bold text-white">
                 Pending Squad Claim Approvals ({pendingMembers.length})
               </h2>
             </div>
-            <span className="text-xs text-amber-200/80">
+            <span className="text-xs text-zinc-400">
               Approve players so they can view lineups, RSVP, and manage fees
             </span>
           </div>
@@ -441,21 +746,21 @@ export function SquadRosterManager({
             {pendingMembers.map((pm) => (
               <div
                 key={pm.id}
-                className="flex flex-col justify-between gap-3 rounded-md border border-amber-500/25 bg-[#050507] p-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#050507] p-3.5 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
                     <span>
-                      #{pm.shirtNumber ?? "—"}{" "}
+                      {pm.shirtNumber != null ? `#${pm.shirtNumber} ` : ""}
                       {getPrimaryPlayerName(pm.displayName, pm.nickname)}
                     </span>
-                    <span className="rounded-sm bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-team-text">
-                      {pm.preferredSlot}
+                    <span className="rounded-sm bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-300">
+                      {isSmallSided ? pm.preferredGroup : pm.preferredSlot}
                     </span>
                   </div>
-                  <div className="mt-0.5 truncate text-xs text-slate-400">
+                  <div className="mt-0.5 truncate text-xs text-zinc-400">
                     Claimed by{" "}
-                    <strong className="text-slate-200">
+                    <strong className="text-zinc-200">
                       {pm.claimedByName ?? pm.displayName}
                     </strong>
                     {pm.claimedByEmail ? ` (${pm.claimedByEmail})` : ""}
@@ -467,7 +772,7 @@ export function SquadRosterManager({
                     type="button"
                     disabled={pendingClaimId === pm.id}
                     onClick={() => handleClaimDecision(pm.id, "approve")}
-                    className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                    className="inline-flex items-center gap-1 rounded-md bg-white px-3.5 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:bg-white/15 disabled:text-zinc-500"
                   >
                     <Check className="h-3.5 w-3.5" />
                     {pendingClaimId === pm.id ? "Working…" : "Approve"}
@@ -502,7 +807,7 @@ export function SquadRosterManager({
               type="button"
               onClick={() => setShowInviteModal(false)}
               aria-label="Close invite modal"
-              className="absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#111114] text-slate-300 hover:text-white"
+              className="absolute right-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#111114] text-zinc-400 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -520,7 +825,7 @@ export function SquadRosterManager({
         </div>
       )}
 
-      {/* Manager Add Squad Player / Guest Ringer Modal */}
+      {/* Manager Add Squad Player / Guest Ringer / From Club Modal */}
       {canManage && showAddModal && (
         <div
           className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
@@ -535,60 +840,172 @@ export function SquadRosterManager({
                 type="button"
                 onClick={() => setShowAddModal(false)}
                 aria-label="Close add player modal"
-                className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-slate-300 hover:text-white"
+                className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#050507] text-zinc-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
               <div className="flex flex-col justify-between gap-3 pr-8 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="font-display text-lg font-bold uppercase tracking-tight text-white">
-                    Pre-Add Squad Member or Guest Ringer
+                    Add Player to Squad
                   </h2>
-                  <p className="text-xs text-slate-400">
-                    Add players right away — they can claim their profile later via
-                    your WhatsApp link, or stay as unregistered Guest Ringers.
+                  <p className="text-xs text-zinc-400">
+                    Pre-add players to claim via WhatsApp, add an unregistered
+                    guest ringer{showClubPoolTab ? ", or pull from another club team" : ""}.
                   </p>
                 </div>
 
-                <div className="inline-flex rounded-md border border-white/[0.08] bg-[#050507] p-1 text-xs">
+                <div className="inline-flex shrink-0 rounded-md border border-white/[0.08] bg-[#050507] p-1 text-xs">
                   <button
                     type="button"
-                    onClick={() => setAddMode("SQUAD")}
-                    className={`rounded-sm px-3 py-1.5 font-semibold transition ${
-                      addMode === "SQUAD"
-                        ? "bg-team-accent text-team-ink"
-                        : "text-slate-400 hover:text-white"
+                    onClick={() => {
+                      setAddTab("SQUAD");
+                      setAddFeedback(null);
+                    }}
+                    className={`rounded-sm px-2.5 py-1.5 font-semibold transition ${
+                      addTab === "SQUAD"
+                        ? "bg-white text-black"
+                        : "text-zinc-400 hover:text-white"
                     }`}
                   >
-                    + Squad Player
+                    + Squad
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAddMode("GUEST")}
-                    className={`rounded-sm px-3 py-1.5 font-semibold transition ${
-                      addMode === "GUEST"
-                        ? "bg-amber-600 text-white"
-                        : "text-slate-400 hover:text-white"
+                    onClick={() => {
+                      setAddTab("GUEST");
+                      setAddFeedback(null);
+                    }}
+                    className={`rounded-sm px-2.5 py-1.5 font-semibold transition ${
+                      addTab === "GUEST"
+                        ? "bg-white text-black"
+                        : "text-zinc-400 hover:text-white"
                     }`}
                   >
                     + Guest / Ringer
                   </button>
+                  {showClubPoolTab && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddTab("CLUB");
+                        setAddFeedback(null);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1.5 font-semibold transition ${
+                        addTab === "CLUB"
+                          ? "bg-white text-black"
+                          : "text-zinc-400 hover:text-white"
+                      }`}
+                    >
+                      <Building2 className="h-3 w-3" />
+                      From Club
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
 
+          {addTab === "CLUB" && showClubPoolTab ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
+                {addFeedback?.error && (
+                  <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+                    {addFeedback.error}
+                  </div>
+                )}
+                {addFeedback?.success && (
+                  <div className="rounded-lg border border-white/[0.14] bg-white/[0.05] px-3.5 py-2.5 text-xs text-zinc-200">
+                    {addFeedback.success}
+                  </div>
+                )}
+
+                {clubCandidates.length > 6 && (
+                  <input
+                    type="text"
+                    value={clubSearch}
+                    onChange={(e) => setClubSearch(e.target.value)}
+                    placeholder="Filter club players by name or team..."
+                    className="w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white/30 focus:outline-none"
+                  />
+                )}
+
+                {availableClubCandidates.length === 0 ? (
+                  <div className="rounded-lg border border-white/[0.08] bg-[#050507] px-4 py-8 text-center text-xs text-zinc-400">
+                    {clubSearch.trim()
+                      ? "No matching club players found."
+                      : "All active players from sibling club teams are already on this squad."}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#050507]">
+                    {availableClubCandidates.map((c) => {
+                      const isPulling = pullingMemberId === c.sourceMemberId;
+                      return (
+                        <div
+                          key={c.sourceMemberId}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-white">
+                              <span className="truncate">
+                                {c.shirtNumber != null ? `#${c.shirtNumber} ` : ""}
+                                {getPrimaryPlayerName(c.displayName, c.nickname)}
+                              </span>
+                              {c.isClaimed && (
+                                <BadgeCheck
+                                  className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                                  aria-label="Claimed account"
+                                />
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                              <span className="font-semibold uppercase text-zinc-300">
+                                {isSmallSided ? c.preferredGroup : c.preferredSlot}
+                              </span>
+                              <span>·</span>
+                              <span className="truncate">{c.sourceTeamName}</span>
+                              <span className="rounded-sm border border-white/[0.1] bg-[#111114] px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-300">
+                                {c.sourceTeamFormatBadge}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isPulling}
+                            onClick={() => handlePullClubMember(c)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            {isPulling ? "Adding…" : "Add"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center justify-end border-t border-white/[0.08] bg-[#111114] px-5 py-3.5 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="rounded-lg border border-white/[0.12] bg-[#050507] px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/[0.24] hover:text-white"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : (
           <form
             onSubmit={handleAddSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
               {addFeedback?.error && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
                   {addFeedback.error}
                 </div>
               )}
               {addFeedback?.success && (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                <div className="rounded-lg border border-white/[0.14] bg-white/[0.05] px-3.5 py-2.5 text-xs text-zinc-200">
                   {addFeedback.success}
                 </div>
               )}
@@ -598,7 +1015,7 @@ export function SquadRosterManager({
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <div className="lg:col-span-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   {addMode === "GUEST" ? "Guest / Ringer Name" : "Player Name"}
                 </label>
                 <input
@@ -606,17 +1023,19 @@ export function SquadRosterManager({
                   type="text"
                   name="displayName"
                   required
+                  value={addDisplayName}
+                  onChange={(e) => setAddDisplayName(e.target.value)}
                   placeholder={
                     addMode === "GUEST"
                       ? "e.g. Connor (Callum's mate)"
                       : "e.g. Jamie Vardy"
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Nickname (optional)
                 </label>
                 <input
@@ -624,12 +1043,12 @@ export function SquadRosterManager({
                   name="nickname"
                   maxLength={40}
                   placeholder="e.g. Vards"
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Shirt #
                 </label>
                 <input
@@ -638,18 +1057,18 @@ export function SquadRosterManager({
                   min={1}
                   max={99}
                   placeholder="e.g. 19"
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Preferred Slot
                 </label>
                 <select
                   name="preferredSlot"
                   defaultValue={isSmallSided ? "MID" : "CM"}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-sm text-white focus:border-white/35 focus:outline-none"
                 >
                   {isSmallSided ? (
                     <>
@@ -657,7 +1076,6 @@ export function SquadRosterManager({
                       <option value="DEF">DEF</option>
                       <option value="MID">MID</option>
                       <option value="FWD">FWD</option>
-                      <option value="Unassigned">Unassigned</option>
                     </>
                   ) : (
                     SLOT_OPTIONS.map((grp) => (
@@ -674,14 +1092,14 @@ export function SquadRosterManager({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   Match Fee Rule
                 </label>
                 <select
                   name="feeExemptionType"
                   key={addMode}
                   defaultValue={addMode === "GUEST" ? "GUEST_RATE" : "STANDARD"}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-sm text-white focus:border-white/35 focus:outline-none"
                 >
                   {Object.entries(EXEMPTION_LABELS).map(([val, label]) => (
                     <option key={val} value={val}>
@@ -693,16 +1111,16 @@ export function SquadRosterManager({
             </div>
 
             {addMode === "SQUAD" && (
-              <div className="grid gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3 rounded-lg border border-white/[0.08] bg-[#050507] p-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {subTiers.length > 0 && !isSmallSided && (
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                         Season Signing-On Tier
                       </label>
                       <Link
                         href={`/teams/${teamSlug}/finances?tab=season-subs`}
-                        className="text-[11px] font-semibold text-team-text hover:underline"
+                        className="text-[11px] font-semibold text-zinc-300 hover:text-white hover:underline"
                       >
                         Edit tiers →
                       </Link>
@@ -715,7 +1133,7 @@ export function SquadRosterManager({
                           subTiers[0]
                         )?.id ?? ""
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                      className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-xs text-white"
                     >
                       <option value="">No signing-on tier</option>
                       {subTiers.map((t) => (
@@ -728,15 +1146,15 @@ export function SquadRosterManager({
                 )}
 
                 <div className="flex flex-col justify-center gap-1.5 pt-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     Delegate Squad Duties
                   </span>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-200">
                     <label className="inline-flex items-center gap-1.5">
                       <input
                         type="checkbox"
                         name="isTreasurer"
-                        className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                        className="rounded border-white/20 bg-[#111114] accent-white"
                       />
                       Treasurer
                     </label>
@@ -744,7 +1162,7 @@ export function SquadRosterManager({
                       <input
                         type="checkbox"
                         name="isFineMaster"
-                        className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                        className="rounded border-white/20 bg-[#111114] accent-white"
                       />
                       Fine Master
                     </label>
@@ -752,7 +1170,7 @@ export function SquadRosterManager({
                       <input
                         type="checkbox"
                         name="isCoManager"
-                        className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                        className="rounded border-white/20 bg-[#111114] accent-white"
                       />
                       Co-Manager
                     </label>
@@ -761,11 +1179,11 @@ export function SquadRosterManager({
 
                 {subTiers.length > 0 && !isSmallSided && (
                   <div className="flex items-center pt-2">
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                    <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
                       <input
                         type="checkbox"
                         name="postSeasonSubNow"
-                        className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                        className="rounded border-white/20 bg-[#111114] accent-white"
                       />
                       Post signing-on sub charge to ledger now
                     </label>
@@ -773,19 +1191,19 @@ export function SquadRosterManager({
                 )}
 
                 {subTiers.length > 0 && isSmallSided && (
-                  <details className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-800/80 bg-slate-900/40 px-3 py-2">
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+                  <details className="sm:col-span-2 lg:col-span-3 rounded-lg border border-white/[0.08] bg-[#111114] px-3 py-2">
+                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-zinc-200">
                       Optional: Season Signing-On Tier
                     </summary>
                     <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                             Season Signing-On Tier
                           </label>
                           <Link
                             href={`/teams/${teamSlug}/finances?tab=season-subs`}
-                            className="text-[11px] font-semibold text-team-text hover:underline"
+                            className="text-[11px] font-semibold text-zinc-300 hover:text-white hover:underline"
                           >
                             Edit tiers →
                           </Link>
@@ -793,7 +1211,7 @@ export function SquadRosterManager({
                         <select
                           name="seasonSubTierId"
                           defaultValue=""
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
+                          className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs text-white"
                         >
                           <option value="">No signing-on tier</option>
                           {subTiers.map((t) => (
@@ -804,11 +1222,11 @@ export function SquadRosterManager({
                         </select>
                       </div>
                       <div className="flex items-center pt-2">
-                        <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                        <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
                           <input
                             type="checkbox"
                             name="postSeasonSubNow"
-                            className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                            className="rounded border-white/20 bg-[#050507] accent-white"
                           />
                           Post signing-on sub charge to ledger now
                         </label>
@@ -823,17 +1241,14 @@ export function SquadRosterManager({
 
             <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/[0.08] bg-[#111114] px-5 py-3.5 sm:px-6">
               {isAdding && (
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-zinc-400">
                   Saving{pendingAddCount > 1 ? ` (${pendingAddCount})` : ""}…
                 </span>
               )}
               <button
                 type="submit"
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold text-white transition ${
-                  addMode === "GUEST"
-                    ? "bg-amber-600 hover:bg-amber-500 text-white"
-                    : "bg-team-accent text-team-ink hover:opacity-90"
-                }`}
+                disabled={isAdding || !addDisplayName.trim()}
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-zinc-500"
               >
                 <UserPlus className="h-4 w-4" />
                 {addMode === "GUEST"
@@ -842,12 +1257,14 @@ export function SquadRosterManager({
               </button>
             </div>
           </form>
+          )}
           </div>
         </div>
       )}
 
-      {/* Filter Popover & View Switcher */}
+      {/* Filter Popover, Optional Tools Popover & View Switcher */}
       <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
         <div ref={filterPopoverRef} className="relative">
           {(() => {
             const activeFilterLabel =
@@ -877,7 +1294,7 @@ export function SquadRosterManager({
                   className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold tracking-tight transition ${
                     activeFilterLabel
                       ? "border-white/[0.24] bg-[#111114] text-white"
-                      : "border-white/[0.08] bg-[#111114] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                      : "border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                   }`}
                 >
                   <Filter className="h-3.5 w-3.5" />
@@ -933,7 +1350,7 @@ export function SquadRosterManager({
                             className={`rounded-md px-2.5 py-1 text-xs font-bold tracking-tight transition ${
                               filterTab === key
                                 ? "bg-white text-black"
-                                : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                                : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                             }`}
                           >
                             {label}
@@ -957,7 +1374,7 @@ export function SquadRosterManager({
                             className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
                               filterTab === "PENDING"
                                 ? "bg-white text-black"
-                                : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                                : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                             }`}
                           >
                             <span>Pending Approvals</span>
@@ -975,7 +1392,7 @@ export function SquadRosterManager({
                           className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
                             filterTab === "UNCLAIMED"
                               ? "bg-white text-black"
-                              : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                              : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                           }`}
                         >
                           <span>Unclaimed</span>
@@ -992,7 +1409,7 @@ export function SquadRosterManager({
                           className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-bold tracking-tight transition ${
                             filterTab === "GUEST"
                               ? "bg-white text-black"
-                              : "border border-white/[0.08] bg-[#050507] text-slate-300 hover:border-white/[0.2] hover:text-white"
+                              : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                           }`}
                         >
                           <span>Guests / Ringers</span>
@@ -1009,6 +1426,80 @@ export function SquadRosterManager({
           })()}
         </div>
 
+        {canManage && (
+          <div ref={toolsPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setToolsOpen((o) => !o)}
+              aria-expanded={toolsOpen}
+              aria-haspopup="true"
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold tracking-tight transition ${
+                gkRotationEnabled || kitBagEnabled
+                  ? "border-white/[0.24] bg-[#111114] text-white"
+                  : "border-white/[0.08] bg-[#111114] text-zinc-300 hover:border-white/[0.2] hover:text-white"
+              }`}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span>Tools</span>
+              {(gkRotationEnabled || kitBagEnabled) && (
+                <span className="num rounded-sm bg-white px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-black">
+                  {(gkRotationEnabled ? 1 : 0) + (kitBagEnabled ? 1 : 0)}
+                </span>
+              )}
+            </button>
+
+            {toolsOpen && (
+              <div className="absolute left-0 top-full z-[60] mt-2 w-72 rounded-lg border border-white/[0.1] bg-[#111114] p-3 shadow-2xl">
+                <div className="border-b border-white/[0.08] pb-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    Optional Squad Tools
+                  </span>
+                </div>
+                <div className="mt-2.5 space-y-2">
+                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-white/[0.08] bg-[#050507] p-2.5 transition hover:border-white/[0.18]">
+                    <div>
+                      <div className="text-xs font-bold text-white">
+                        GK Rotation
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-zinc-400">
+                        Track goalie turns &amp; who&apos;s up next in goal
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={gkRotationEnabled}
+                      onChange={(e) =>
+                        handleToggleTool("gkRotation", e.target.checked)
+                      }
+                      className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#111114] accent-white"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-md border border-white/[0.08] bg-[#050507] p-2.5 transition hover:border-white/[0.18]">
+                    <div>
+                      <div className="text-xs font-bold text-white">
+                        Kit-Bag Tracker
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-zinc-400">
+                        Track who has the matchday kit bag
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={kitBagEnabled}
+                      onChange={(e) =>
+                        handleToggleTool("kitBag", e.target.checked)
+                      }
+                      className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#111114] accent-white"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        </div>
+
         <div
           className="inline-flex shrink-0 items-center rounded-md border border-white/[0.08] bg-[#111114] p-0.5 text-xs"
           role="group"
@@ -1021,7 +1512,7 @@ export function SquadRosterManager({
             className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 font-semibold transition ${
               viewMode === "compact"
                 ? "bg-white text-black"
-                : "text-slate-400 hover:text-white"
+                : "text-zinc-400 hover:text-white"
             }`}
           >
             <Rows3 className="h-3.5 w-3.5" />
@@ -1034,7 +1525,7 @@ export function SquadRosterManager({
             className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 font-semibold transition ${
               viewMode === "detailed"
                 ? "bg-white text-black"
-                : "text-slate-400 hover:text-white"
+                : "text-zinc-400 hover:text-white"
             }`}
           >
             <LayoutList className="h-3.5 w-3.5" />
@@ -1042,6 +1533,248 @@ export function SquadRosterManager({
           </button>
         </div>
       </div>
+
+      {/* Optional GK Rotation Strip */}
+      {gkRotationEnabled && (
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                GK ROTATION
+              </span>
+              <span className="text-zinc-600">·</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                UP NEXT:
+              </span>
+              <span className="truncate font-bold text-white">
+                {gkUpNext
+                  ? getPrimaryPlayerName(gkUpNext.displayName, gkUpNext.nickname)
+                  : "No eligible players"}
+              </span>
+              {gkUpNext && (
+                <span className="num text-[11px] text-zinc-500">
+                  ({gkUpNext.gkTurnsCount}{" "}
+                  {gkUpNext.gkTurnsCount === 1 ? "turn" : "turns"})
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {canManage && gkUpNext && (
+                <button
+                  type="button"
+                  disabled={gkUpdatingId === gkUpNext.id}
+                  onClick={() => handleLogGkTurn(gkUpNext.id, 1)}
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
+                >
+                  Log Turn
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setGkRotaOpen((o) => !o)}
+                aria-expanded={gkRotaOpen}
+                className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-white/[0.24] hover:text-white"
+              >
+                Rota
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${
+                    gkRotaOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {gkRotaOpen && (
+            <div className="mt-2.5 divide-y divide-white/[0.06] border-t border-white/[0.08] pt-2">
+              {[...gkEligibleSorted, ...gkExcludedMembers].map((m, idx) => {
+                const isUpNext = !m.gkRotationExcluded && idx === 0;
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex items-center justify-between gap-2 py-1.5 text-xs ${
+                      m.gkRotationExcluded ? "opacity-50" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold text-white">
+                        {getPrimaryPlayerName(m.displayName, m.nickname)}
+                      </span>
+                      {isUpNext && (
+                        <span className="rounded-sm bg-white px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-black">
+                          Up Next
+                        </span>
+                      )}
+                      {m.gkRotationExcluded && (
+                        <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                          Excluded
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="num text-[11px] font-bold text-zinc-300">
+                        {m.gkTurnsCount}
+                      </span>
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={
+                              gkUpdatingId === m.id || m.gkTurnsCount === 0
+                            }
+                            onClick={() => handleLogGkTurn(m.id, -1)}
+                            aria-label={`Decrement GK turns for ${m.displayName}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded border border-white/[0.1] bg-[#050507] text-zinc-300 transition hover:border-white/[0.24] hover:text-white disabled:opacity-40"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gkUpdatingId === m.id}
+                            onClick={() => handleLogGkTurn(m.id, 1)}
+                            aria-label={`Increment GK turns for ${m.displayName}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded border border-white/[0.1] bg-[#050507] text-zinc-300 transition hover:border-white/[0.24] hover:text-white disabled:opacity-40"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gkUpdatingId === m.id}
+                            onClick={() =>
+                              handleToggleGkExcluded(m.id, !m.gkRotationExcluded)
+                            }
+                            className="rounded border border-white/[0.1] bg-[#050507] px-2 py-0.5 text-[10px] font-semibold text-zinc-400 transition hover:border-white/[0.24] hover:text-white"
+                          >
+                            {m.gkRotationExcluded ? "Include" : "Exclude"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Optional Kit-Bag Tracker Strip */}
+      {kitBagEnabled && (
+        <div className="rounded-lg border border-white/[0.08] bg-[#111114] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <Shirt className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                KIT BAG
+              </span>
+              <span className="text-zinc-600">·</span>
+              <span className="truncate font-bold text-white">
+                {kitBagHolder
+                  ? getPrimaryPlayerName(
+                      kitBagHolder.displayName,
+                      kitBagHolder.nickname
+                    )
+                  : "Unassigned"}
+              </span>
+              {kitBagHolder && kitBagDateLabel && (
+                <span className="text-[11px] text-zinc-500">
+                  since {kitBagDateLabel}
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {kitBagHolder && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const holderName = getPrimaryPlayerName(
+                      kitBagHolder.displayName,
+                      kitBagHolder.nickname
+                    );
+                    try {
+                      await navigator.clipboard.writeText(
+                        `👕 Kit bag is with ${holderName} for next match!`
+                      );
+                      setCopiedKitBagWa(true);
+                      setTimeout(() => setCopiedKitBagWa(false), 2000);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-white/[0.24] hover:text-white"
+                >
+                  {copiedKitBagWa ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      Copy WhatsApp
+                    </>
+                  )}
+                </button>
+              )}
+
+              {canManage && (
+                <div ref={kitPickerRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setKitPickerOpen((o) => !o)}
+                    aria-expanded={kitPickerOpen}
+                    className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-black transition hover:bg-zinc-200"
+                  >
+                    Pass Kit Bag
+                  </button>
+
+                  {kitPickerOpen && (
+                    <div className="absolute right-0 top-full z-[60] mt-2 max-h-64 w-56 overflow-y-auto rounded-lg border border-white/[0.1] bg-[#111114] p-1.5 shadow-2xl">
+                      <button
+                        type="button"
+                        onClick={() => handleAssignKitBag(null)}
+                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                          localKitHolderId === null
+                            ? "bg-white font-bold text-black"
+                            : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        <span>Unassigned</span>
+                        {localKitHolderId === null && (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      {optimisticMembers.map((m) => {
+                        const isHolder = localKitHolderId === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => handleAssignKitBag(m.id)}
+                            className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                              isHolder
+                                ? "bg-white font-bold text-black"
+                                : "text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                            }`}
+                          >
+                            <span className="truncate">
+                              {getPrimaryPlayerName(m.displayName, m.nickname)}
+                            </span>
+                            {isHolder && <Check className="h-3.5 w-3.5" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Squad Roster List */}
       <div className="border-t border-white/[0.08]">
@@ -1104,7 +1837,7 @@ export function SquadRosterManager({
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       <JerseyIcon
-                        number={member.shirtNumber ?? "—"}
+                        number={member.shirtNumber ?? ""}
                         primaryHex={primaryKitHex}
                         secondaryHex={secondaryKitHex}
                         kitPattern={kitPattern}
@@ -1113,7 +1846,7 @@ export function SquadRosterManager({
                       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span
                           className={`truncate text-sm font-bold ${
-                            isUnclaimed ? "text-slate-300" : "text-white"
+                            isUnclaimed ? "text-zinc-300" : "text-white"
                           }`}
                         >
                           {getPrimaryPlayerName(
@@ -1127,7 +1860,7 @@ export function SquadRosterManager({
                         ) && (
                           <span
                             className={`truncate text-xs font-medium ${
-                              isUnclaimed ? "text-slate-500" : "text-slate-400"
+                              isUnclaimed ? "text-zinc-500" : "text-zinc-400"
                             }`}
                           >
                             ({member.displayName})
@@ -1153,14 +1886,14 @@ export function SquadRosterManager({
                             ? "text-emerald-400"
                             : bal.state === "OWES"
                             ? "text-rose-400"
-                            : "text-slate-400"
+                            : "text-zinc-400"
                         }`}
                       >
                         {bal.formatted}
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-                          isExpanded ? "rotate-180 text-slate-300" : ""
+                        className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${
+                          isExpanded ? "rotate-180 text-zinc-300" : ""
                         }`}
                       />
                     </div>
@@ -1178,7 +1911,7 @@ export function SquadRosterManager({
                               <span className="num text-sm font-extrabold text-white">
                                 {st.value}
                               </span>
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                                 {st.label}
                               </span>
                             </div>
@@ -1211,7 +1944,7 @@ export function SquadRosterManager({
                           )}
                           {(member.isTreasurer ||
                             member.role === "TREASURER") && (
-                            <span className="inline-flex items-center gap-1 text-emerald-400">
+                            <span className="inline-flex items-center gap-1 text-zinc-200">
                               <Coins className="h-3 w-3" />
                               Treasurer
                             </span>
@@ -1244,7 +1977,7 @@ export function SquadRosterManager({
                                 onClick={() =>
                                   handleClaimDecision(member.id, "approve")
                                 }
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                                className="inline-flex items-center gap-1 rounded-md bg-white px-3 py-1 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:bg-white/15 disabled:text-zinc-500"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 {pendingClaimId === member.id
@@ -1270,7 +2003,7 @@ export function SquadRosterManager({
                               onClick={() =>
                                 setEditingId(isEditing ? null : member.id)
                               }
-                              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1 text-xs font-semibold text-slate-200 transition hover:border-white/[0.24]"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-white/[0.24]"
                             >
                               {isEditing ? (
                                 <>
@@ -1296,7 +2029,7 @@ export function SquadRosterManager({
                 <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                   <div className="flex items-start gap-3.5">
                     <JerseyIcon
-                      number={member.shirtNumber ?? "—"}
+                      number={member.shirtNumber ?? ""}
                       primaryHex={primaryKitHex}
                       secondaryHex={secondaryKitHex}
                       kitPattern={kitPattern}
@@ -1307,7 +2040,7 @@ export function SquadRosterManager({
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`text-base font-bold ${
-                            isUnclaimed ? "text-slate-300" : "text-white"
+                            isUnclaimed ? "text-zinc-300" : "text-white"
                           }`}
                         >
                           {getPrimaryPlayerName(
@@ -1319,7 +2052,7 @@ export function SquadRosterManager({
                           member.displayName,
                           member.nickname
                         ) && (
-                          <span className="text-xs font-medium text-slate-400">
+                          <span className="text-xs font-medium text-zinc-400">
                             ({member.displayName})
                           </span>
                         )}
@@ -1362,7 +2095,7 @@ export function SquadRosterManager({
                         )}
                         {(member.isTreasurer ||
                           member.role === "TREASURER") && (
-                          <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <span className="inline-flex items-center gap-1 text-zinc-200">
                             <Coins className="h-3 w-3" />
                             Treasurer
                           </span>
@@ -1395,7 +2128,7 @@ export function SquadRosterManager({
                               <span className="num text-xs font-extrabold text-white">
                                 {st.value}
                               </span>
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                                 {st.label}
                               </span>
                             </span>
@@ -1414,12 +2147,12 @@ export function SquadRosterManager({
                             ? "text-emerald-400"
                             : bal.state === "OWES"
                             ? "text-rose-400"
-                            : "text-slate-200"
+                            : "text-zinc-200"
                         }`}
                       >
                         {bal.formatted}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-zinc-400">
                         {bal.label}
                       </div>
                     </div>
@@ -1433,7 +2166,7 @@ export function SquadRosterManager({
                             onClick={() =>
                               handleClaimDecision(member.id, "approve")
                             }
-                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-md bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:bg-white/15 disabled:text-zinc-500"
                           >
                             <Check className="h-3.5 w-3.5" />
                             {pendingClaimId === member.id
@@ -1446,7 +2179,7 @@ export function SquadRosterManager({
                             onClick={() =>
                               handleClaimDecision(member.id, "reject")
                             }
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-wait disabled:opacity-60"
                           >
                             <X className="h-3.5 w-3.5" />
                             Reject
@@ -1460,7 +2193,7 @@ export function SquadRosterManager({
                           onClick={() =>
                             setEditingId(isEditing ? null : member.id)
                           }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-white/[0.24]"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#050507] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-white/[0.24]"
                         >
                           {isEditing ? (
                             <>
@@ -1484,7 +2217,7 @@ export function SquadRosterManager({
 
               {/* Inline Edit Drawer */}
               {isEditing && (
-                <div className="mt-4 border-t border-slate-800 pt-4">
+                <div className="mt-4 border-t border-white/[0.08] pt-4">
                   <form
                     action={async (fd) => {
                       await updateSquadMemberAction(fd);
@@ -1499,7 +2232,7 @@ export function SquadRosterManager({
                     {!canManage && !canEditFinances && isMe ? (
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                         <div className="flex-1 max-w-sm">
-                          <label className="block text-[11px] font-medium text-slate-400">
+                          <label className="block text-[11px] font-medium text-zinc-400">
                             Your Nickname (optional — shown on team sheets,
                             RSVPs &amp; squad list)
                           </label>
@@ -1509,12 +2242,12 @@ export function SquadRosterManager({
                             maxLength={40}
                             defaultValue={member.nickname ?? ""}
                             placeholder="e.g. Bazza, Macca (leave blank for full name)"
-                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                            className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                           />
                         </div>
                         <button
                           type="submit"
-                          className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                          className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200"
                         >
                           Save Nickname
                         </button>
@@ -1525,19 +2258,19 @@ export function SquadRosterManager({
                           {canManage && (
                             <>
                               <div>
-                                <label className="block text-[11px] font-medium text-slate-400">
+                                <label className="block text-[11px] font-medium text-zinc-400">
                                   Display Name
                                 </label>
                                 <input
                                   type="text"
                                   name="displayName"
                                   defaultValue={member.displayName}
-                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
                                 />
                               </div>
 
                               <div>
-                                <label className="block text-[11px] font-medium text-slate-400">
+                                <label className="block text-[11px] font-medium text-zinc-400">
                                   Nickname
                                 </label>
                                 <input
@@ -1546,40 +2279,53 @@ export function SquadRosterManager({
                                   maxLength={40}
                                   defaultValue={member.nickname ?? ""}
                                   placeholder="Optional"
-                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                                 />
                               </div>
 
                               <div>
-                                <label className="block text-[11px] font-medium text-slate-400">
+                                <label className="block text-[11px] font-medium text-zinc-400">
                                   Shirt #
                                 </label>
                                 <input
                                   type="number"
                                   name="shirtNumber"
                                   defaultValue={member.shirtNumber ?? ""}
-                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
                                 />
                               </div>
 
                               <div>
-                                <label className="block text-[11px] font-medium text-slate-400">
+                                <label className="block text-[11px] font-medium text-zinc-400">
                                   Preferred Slot
                                 </label>
                                 <select
                                   name="preferredSlot"
-                                  defaultValue={member.preferredSlot}
-                                  className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                                  defaultValue={
+                                    isSmallSided
+                                      ? member.preferredGroup
+                                      : member.preferredSlot
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
                                 >
-                                  {SLOT_OPTIONS.map((grp) => (
-                                    <optgroup key={grp.group} label={grp.group}>
-                                      {grp.slots.map((slot) => (
-                                        <option key={slot} value={slot}>
-                                          {slot} ({grp.group})
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  ))}
+                                  {isSmallSided ? (
+                                    <>
+                                      <option value="GK">GK</option>
+                                      <option value="DEF">DEF</option>
+                                      <option value="MID">MID</option>
+                                      <option value="FWD">FWD</option>
+                                    </>
+                                  ) : (
+                                    SLOT_OPTIONS.map((grp) => (
+                                      <optgroup key={grp.group} label={grp.group}>
+                                        {grp.slots.map((slot) => (
+                                          <option key={slot} value={slot}>
+                                            {slot} ({grp.group})
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    ))
+                                  )}
                                 </select>
                               </div>
                             </>
@@ -1587,7 +2333,7 @@ export function SquadRosterManager({
 
                           {!canManage && isMe && (
                             <div>
-                              <label className="block text-[11px] font-medium text-slate-400">
+                              <label className="block text-[11px] font-medium text-zinc-400">
                                 Your Nickname
                               </label>
                               <input
@@ -1596,19 +2342,19 @@ export function SquadRosterManager({
                                 maxLength={40}
                                 defaultValue={member.nickname ?? ""}
                                 placeholder="Optional"
-                                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
+                                className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/35 focus:outline-none"
                               />
                             </div>
                           )}
 
                           <div>
-                            <label className="block text-[11px] font-medium text-slate-400">
+                            <label className="block text-[11px] font-medium text-zinc-400">
                               Match Fee Rule
                             </label>
                             <select
                               name="feeExemptionType"
                               defaultValue={member.feeExemptionType}
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                              className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
                             >
                               {Object.entries(EXEMPTION_LABELS).map(
                                 ([v, l]) => (
@@ -1621,13 +2367,13 @@ export function SquadRosterManager({
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-medium text-slate-400">
+                            <label className="block text-[11px] font-medium text-zinc-400">
                               Season Sub Tier
                             </label>
                             <select
                               name="seasonSubTierId"
                               defaultValue={member.seasonSubTierId ?? ""}
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                              className="mt-1 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
                             >
                               <option value="">None</option>
                               {subTiers.map((t) => (
@@ -1640,16 +2386,16 @@ export function SquadRosterManager({
                         </div>
 
                         {canManage && (
-                          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-200">
+                          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#050507] p-3">
+                            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-200">
                               <div className="flex items-center gap-2">
-                                <span className="text-slate-400">
+                                <span className="text-zinc-400">
                                   Squad Type:
                                 </span>
                                 <select
                                   name="memberType"
                                   defaultValue={member.memberType}
-                                  className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+                                  className="rounded-lg border border-white/[0.12] bg-[#111114] px-2 py-1 text-xs text-white"
                                 >
                                   <option value="SQUAD">
                                     Full Squad Roster
@@ -1665,7 +2411,7 @@ export function SquadRosterManager({
                                   type="checkbox"
                                   name="isCoManager"
                                   defaultChecked={member.role === "MANAGER"}
-                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                  className="rounded border-white/20 bg-[#111114] accent-white"
                                 />
                                 Manager
                               </label>
@@ -1677,7 +2423,7 @@ export function SquadRosterManager({
                                     member.isTreasurer ||
                                     member.role === "TREASURER"
                                   }
-                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                  className="rounded border-white/20 bg-[#111114] accent-white"
                                 />
                                 Treasurer
                               </label>
@@ -1689,7 +2435,7 @@ export function SquadRosterManager({
                                     member.isFineMaster ||
                                     member.role === "FINE_MASTER"
                                   }
-                                  className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                                  className="rounded border-white/20 bg-[#111114] accent-white"
                                 />
                                 Fine Master
                               </label>
@@ -1698,7 +2444,7 @@ export function SquadRosterManager({
                             <div className="flex items-center gap-2">
                               <button
                                 type="submit"
-                                className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                                className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200"
                               >
                                 Save Changes
                               </button>
@@ -1710,7 +2456,7 @@ export function SquadRosterManager({
                           <div className="flex justify-end">
                             <button
                               type="submit"
-                              className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                              className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200"
                             >
                               {isMe ? "Save Changes" : "Save Financial Rules"}
                             </button>
@@ -1721,12 +2467,12 @@ export function SquadRosterManager({
                   </form>
 
                   {canManage && !isMe && (
-                    <div className="mt-3 flex flex-col justify-between gap-3 border-t border-slate-800/80 pt-3 sm:flex-row sm:items-center">
+                    <div className="mt-3 flex flex-col justify-between gap-3 border-t border-white/[0.08] pt-3 sm:flex-row sm:items-start">
                       {member.userId ? (
                         <div className="flex flex-col gap-2">
-                          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
-                            <span className="text-[11px] text-emerald-100">
-                              <strong className="text-emerald-300">
+                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-[#050507] px-3 py-2">
+                            <span className="text-[11px] text-zinc-300">
+                              <strong className="text-white">
                                 Forgot password?
                               </strong>{" "}
                               Generate a 24h WhatsApp password reset link:
@@ -1735,7 +2481,7 @@ export function SquadRosterManager({
                               type="button"
                               disabled={isGeneratingReset}
                               onClick={() => handleGenerateResetLink(member.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
                             >
                               {copiedResetId === member.id ? (
                                 <>
@@ -1755,7 +2501,7 @@ export function SquadRosterManager({
                                 readOnly
                                 value={resetLinkByMember[member.id]}
                                 onFocus={(e) => e.currentTarget.select()}
-                                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-[10px] text-slate-300 sm:w-auto sm:min-w-[240px]"
+                                className="w-full rounded-md border border-white/[0.12] bg-[#111114] px-2.5 py-1 font-mono text-[10px] text-zinc-300 sm:w-auto sm:min-w-[240px]"
                               />
                             )}
                           </div>
@@ -1765,7 +2511,7 @@ export function SquadRosterManager({
                               await resetSquadMemberLoginAction(fd);
                               setEditingId(null);
                             }}
-                            className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2"
+                            className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2"
                           >
                             <input type="hidden" name="teamId" value={teamId} />
                             <input
@@ -1789,13 +2535,13 @@ export function SquadRosterManager({
                               <input
                                 type="checkbox"
                                 name="rotateTeamInvite"
-                                className="rounded border-amber-500/50 bg-slate-900 text-amber-500"
+                                className="rounded border-amber-500/50 bg-[#050507] accent-amber-400"
                               />
                               Rotate team /join link
                             </label>
                             <button
                               type="submit"
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-amber-500"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/30"
                             >
                               <KeyRound className="h-3.5 w-3.5" />
                               Unlink Login
@@ -1803,12 +2549,120 @@ export function SquadRosterManager({
                           </form>
                         </div>
                       ) : (
-                        <div />
+                        (() => {
+                          const claimedTargets = optimisticMembers.filter(
+                            (m) => m.userId !== null && m.id !== member.id
+                          );
+                          if (claimedTargets.length === 0) return <div />;
+                          const selectedTargetId =
+                            mergeTargetBySource[member.id] ?? "";
+                          const isConfirming =
+                            confirmMergeSourceId === member.id;
+                          const targetObj = claimedTargets.find(
+                            (c) => c.id === selectedTargetId
+                          );
+                          return (
+                            <details className="w-full max-w-lg rounded-lg border border-white/[0.08] bg-[#050507] px-3 py-2">
+                              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-white">
+                                <GitMerge className="h-3.5 w-3.5" />
+                                Merge Duplicate Profile
+                              </summary>
+                              <div className="mt-2.5 space-y-2.5 border-t border-white/[0.08] pt-2.5">
+                                <p className="text-[11px] text-zinc-400">
+                                  Move all stats, RSVPs, MOTM votes, and fee
+                                  ledger history from{" "}
+                                  <strong className="text-white">
+                                    {member.displayName}
+                                  </strong>{" "}
+                                  into an existing claimed player, then remove
+                                  this duplicate.
+                                </p>
+                                {mergeError && (
+                                  <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                                    {mergeError}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <select
+                                    value={selectedTargetId}
+                                    onChange={(e) => {
+                                      setMergeTargetBySource((prev) => ({
+                                        ...prev,
+                                        [member.id]: e.target.value,
+                                      }));
+                                      setConfirmMergeSourceId(null);
+                                      setMergeError(null);
+                                    }}
+                                    className="min-w-[180px] flex-1 rounded-md border border-white/[0.12] bg-[#111114] px-2.5 py-1.5 text-xs text-white focus:border-white/35 focus:outline-none"
+                                  >
+                                    <option value="">
+                                      Select claimed player…
+                                    </option>
+                                    {claimedTargets.map((ct) => (
+                                      <option key={ct.id} value={ct.id}>
+                                        {ct.shirtNumber != null
+                                          ? `#${ct.shirtNumber} `
+                                          : ""}
+                                        {getPrimaryPlayerName(
+                                          ct.displayName,
+                                          ct.nickname
+                                        )}
+                                        {ct.claimedByEmail
+                                          ? ` (${ct.claimedByEmail})`
+                                          : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+
+                                  {!isConfirming ? (
+                                    <button
+                                      type="button"
+                                      disabled={!selectedTargetId || isMerging}
+                                      onClick={() =>
+                                        setConfirmMergeSourceId(member.id)
+                                      }
+                                      className="rounded-md bg-white px-3 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
+                                    >
+                                      Merge…
+                                    </button>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={isMerging}
+                                        onClick={() =>
+                                          handleMergeMembers(member.id)
+                                        }
+                                        className="rounded-md bg-white px-3 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:bg-white/15 disabled:text-zinc-500"
+                                      >
+                                        {isMerging
+                                          ? "Merging…"
+                                          : `Confirm Merge into ${
+                                              targetObj?.displayName ?? "Player"
+                                            }`}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isMerging}
+                                        onClick={() =>
+                                          setConfirmMergeSourceId(null)
+                                        }
+                                        className="rounded-md border border-white/[0.12] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-white"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </details>
+                          );
+                        })()
                       )}
 
                       <form
                         action={removeSquadMemberAction}
-                        className="flex justify-end"
+                        className="flex shrink-0 justify-end"
                       >
                         <input type="hidden" name="teamId" value={teamId} />
                         <input

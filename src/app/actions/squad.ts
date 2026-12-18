@@ -16,11 +16,12 @@ import {
   verifyMemberBelongsToTeam,
   verifySubTierBelongsToTeam,
 } from "@/lib/permissions";
-import { derivePositionGroup } from "@/lib/formats";
+import { derivePositionGroup, isSmallSidedFormat } from "@/lib/formats";
 import { normalizeNickname } from "@/lib/names";
 import { generateClaimCode, generateInviteToken } from "@/lib/tokens";
 import type {
   FeeExemptionType,
+  MatchFormat,
   MemberType,
   PositionGroup,
   SquadRole,
@@ -48,6 +49,9 @@ export interface CreatedSquadMemberPayload {
   seasonSubTierName: string | null;
   seasonSubTierAmountPence: number | null;
   balancePence: number;
+  gkTurnsCount: number;
+  lastGkAt: string | null;
+  gkRotationExcluded: boolean;
 }
 
 export async function addSquadMemberAction(
@@ -199,6 +203,9 @@ export async function addSquadMemberAction(
         shouldPostSeasonSub && verifiedSubTier
           ? -verifiedSubTier.amountPence
           : 0,
+      gkTurnsCount: created.gkTurnsCount,
+      lastGkAt: created.lastGkAt ? created.lastGkAt.toISOString() : null,
+      gkRotationExcluded: created.gkRotationExcluded,
     },
   };
 }
@@ -722,4 +729,527 @@ export async function rejectSquadClaimAction(formData: FormData) {
   revalidatePath(`/teams/${teamSlug}`);
   revalidatePath(`/teams/${teamSlug}/squad`);
   revalidatePath("/dashboard");
+}
+
+function mapPreferredSlotForFormat(
+  sourceSlot: string,
+  sourceGroup: PositionGroup,
+  targetFormat: MatchFormat
+): { preferredSlot: string; preferredGroup: PositionGroup } {
+  const group = sourceGroup || derivePositionGroup(sourceSlot);
+  if (isSmallSidedFormat(targetFormat)) {
+    return { preferredSlot: group, preferredGroup: group };
+  }
+  const upper = sourceSlot.trim().toUpperCase();
+  if (upper === "DEF") return { preferredSlot: "CB", preferredGroup: "DEF" };
+  if (upper === "MID") return { preferredSlot: "CM", preferredGroup: "MID" };
+  if (upper === "FWD") return { preferredSlot: "ST", preferredGroup: "FWD" };
+  if (upper === "GK") return { preferredSlot: "GK", preferredGroup: "GK" };
+  if (!upper || upper === "UNASSIGNED") {
+    return { preferredSlot: "CM", preferredGroup: "MID" };
+  }
+  return {
+    preferredSlot: sourceSlot.trim(),
+    preferredGroup: derivePositionGroup(sourceSlot),
+  };
+}
+
+export async function pullClubMemberToTeamAction(input: {
+  teamId: string;
+  teamSlug: string;
+  sourceMemberId: string;
+}): Promise<{
+  error?: string;
+  success?: string;
+  player?: CreatedSquadMemberPayload;
+}> {
+  const user = await requireUser();
+  const { teamId, teamSlug, sourceMemberId } = input;
+
+  const [access, targetTeam, sourceMember] = await Promise.all([
+    getUserTeamAccess(user.id, teamId),
+    prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, clubId: true, format: true },
+    }),
+    prisma.squadMember.findUnique({
+      where: { id: sourceMemberId },
+      include: {
+        team: { select: { id: true, clubId: true, name: true } },
+        user: { select: { name: true, email: true } },
+      },
+    }),
+  ]);
+
+  if (!access?.isManager) {
+    return { error: "Only team managers can pull players from sibling teams." };
+  }
+  if (!targetTeam || !sourceMember || !sourceMember.isActive) {
+    return { error: "Player or team not found." };
+  }
+  if (sourceMember.teamId === targetTeam.id) {
+    return { error: "Player is already on this team." };
+  }
+  if (sourceMember.team.clubId !== targetTeam.clubId) {
+    return { error: "Player does not belong to the same club." };
+  }
+
+  if (sourceMember.userId) {
+    const existingByUser = await prisma.squadMember.findUnique({
+      where: {
+        teamId_userId: {
+          teamId: targetTeam.id,
+          userId: sourceMember.userId,
+        },
+      },
+      select: { id: true },
+    });
+    if (existingByUser) {
+      return { error: `${sourceMember.displayName} is already on this squad.` };
+    }
+  } else {
+    const existingByName = await prisma.squadMember.findFirst({
+      where: {
+        teamId: targetTeam.id,
+        isActive: true,
+        displayName: { equals: sourceMember.displayName, mode: "insensitive" },
+      },
+      select: { id: true },
+    });
+    if (existingByName) {
+      return {
+        error: `A player named "${sourceMember.displayName}" is already on this squad.`,
+      };
+    }
+  }
+
+  const mapped = mapPreferredSlotForFormat(
+    sourceMember.preferredSlot,
+    sourceMember.preferredGroup,
+    targetTeam.format
+  );
+
+  const created = await prisma.squadMember.create({
+    data: {
+      teamId: targetTeam.id,
+      userId: sourceMember.userId,
+      displayName: sourceMember.displayName,
+      nickname: sourceMember.nickname,
+      email: sourceMember.email,
+      phone: sourceMember.phone,
+      shirtNumber: sourceMember.shirtNumber,
+      preferredSlot: mapped.preferredSlot,
+      preferredGroup: mapped.preferredGroup,
+      memberType: "SQUAD",
+      role: "PLAYER",
+      claimCode: generateClaimCode(),
+      claimStatus: sourceMember.userId ? "APPROVED" : "UNCLAIMED",
+      isSelfCreatedClaim: false,
+    },
+  });
+
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/squad`);
+  revalidatePath("/dashboard");
+
+  return {
+    success: `Added ${created.displayName} from ${sourceMember.team.name}.`,
+    player: {
+      id: created.id,
+      userId: created.userId,
+      claimStatus: created.claimStatus,
+      claimedByName: sourceMember.user?.name ?? null,
+      claimedByEmail: sourceMember.user?.email ?? null,
+      displayName: created.displayName,
+      nickname: created.nickname,
+      email: created.email,
+      phone: created.phone,
+      shirtNumber: created.shirtNumber,
+      preferredGroup: created.preferredGroup,
+      preferredSlot: created.preferredSlot,
+      role: created.role,
+      isTreasurer: created.isTreasurer,
+      isFineMaster: created.isFineMaster,
+      memberType: created.memberType,
+      feeExemptionType: created.feeExemptionType,
+      seasonSubTierId: created.seasonSubTierId,
+      seasonSubTierName: null,
+      seasonSubTierAmountPence: null,
+      balancePence: 0,
+      gkTurnsCount: created.gkTurnsCount,
+      lastGkAt: created.lastGkAt ? created.lastGkAt.toISOString() : null,
+      gkRotationExcluded: created.gkRotationExcluded,
+    },
+  };
+}
+
+export async function mergeSquadMembersAction(input: {
+  teamId: string;
+  teamSlug: string;
+  sourceMemberId: string;
+  targetMemberId: string;
+}): Promise<{ error?: string; success?: string }> {
+  const user = await requireUser();
+  const { teamId, teamSlug, sourceMemberId, targetMemberId } = input;
+
+  if (!sourceMemberId || !targetMemberId || sourceMemberId === targetMemberId) {
+    return { error: "Select a different claimed player to merge into." };
+  }
+
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can merge duplicate profiles." };
+  }
+
+  const [source, target] = await Promise.all([
+    prisma.squadMember.findUnique({ where: { id: sourceMemberId } }),
+    prisma.squadMember.findUnique({ where: { id: targetMemberId } }),
+  ]);
+
+  if (!source || !target || source.teamId !== teamId || target.teamId !== teamId) {
+    return { error: "Both squad profiles must belong to this team." };
+  }
+  if (source.userId !== null) {
+    return { error: "Only unclaimed duplicate profiles can be merged." };
+  }
+  if (target.userId === null) {
+    return { error: "Target profile must be a claimed player account." };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // 1. Availability (@@unique([fixtureId, squadMemberId]))
+    const [sourceAvails, targetAvails] = await Promise.all([
+      tx.availability.findMany({ where: { squadMemberId: source.id } }),
+      tx.availability.findMany({
+        where: { squadMemberId: target.id },
+        select: { fixtureId: true },
+      }),
+    ]);
+    const targetAvailFixtures = new Set(targetAvails.map((a) => a.fixtureId));
+    for (const row of sourceAvails) {
+      if (targetAvailFixtures.has(row.fixtureId)) {
+        await tx.availability.delete({ where: { id: row.id } });
+      } else {
+        await tx.availability.update({
+          where: { id: row.id },
+          data: { squadMemberId: target.id },
+        });
+      }
+    }
+
+    // 2. MatchdaySelection (@@unique([fixtureId, squadMemberId]))
+    const [sourceSels, targetSels] = await Promise.all([
+      tx.matchdaySelection.findMany({ where: { squadMemberId: source.id } }),
+      tx.matchdaySelection.findMany({
+        where: { squadMemberId: target.id },
+        select: { id: true, fixtureId: true, isSelected: true },
+      }),
+    ]);
+    const targetSelByFixture = new Map(targetSels.map((s) => [s.fixtureId, s]));
+    for (const row of sourceSels) {
+      const existing = targetSelByFixture.get(row.fixtureId);
+      if (existing) {
+        if (row.isSelected && !existing.isSelected) {
+          await tx.matchdaySelection.update({
+            where: { id: existing.id },
+            data: { isSelected: true },
+          });
+        }
+        await tx.matchdaySelection.delete({ where: { id: row.id } });
+      } else {
+        await tx.matchdaySelection.update({
+          where: { id: row.id },
+          data: { squadMemberId: target.id },
+        });
+      }
+    }
+
+    // 3. LineupSlot (@@unique([lineupPeriodId, squadMemberId]))
+    const [sourceSlots, targetSlots] = await Promise.all([
+      tx.lineupSlot.findMany({ where: { squadMemberId: source.id } }),
+      tx.lineupSlot.findMany({
+        where: { squadMemberId: target.id },
+        select: { lineupPeriodId: true },
+      }),
+    ]);
+    const targetSlotPeriods = new Set(targetSlots.map((s) => s.lineupPeriodId));
+    for (const row of sourceSlots) {
+      if (targetSlotPeriods.has(row.lineupPeriodId)) {
+        await tx.lineupSlot.delete({ where: { id: row.id } });
+      } else {
+        await tx.lineupSlot.update({
+          where: { id: row.id },
+          data: { squadMemberId: target.id },
+        });
+      }
+    }
+
+    // 4. AppearanceStat (@@unique([fixtureId, squadMemberId]) + swappedForMemberId)
+    const [sourceApps, targetApps] = await Promise.all([
+      tx.appearanceStat.findMany({ where: { squadMemberId: source.id } }),
+      tx.appearanceStat.findMany({ where: { squadMemberId: target.id } }),
+    ]);
+    const targetAppByFixture = new Map(targetApps.map((a) => [a.fixtureId, a]));
+    for (const row of sourceApps) {
+      const existing = targetAppByFixture.get(row.fixtureId);
+      if (existing) {
+        await tx.appearanceStat.update({
+          where: { id: existing.id },
+          data: {
+            minutesPlayed: Math.max(existing.minutesPlayed, row.minutesPlayed),
+            goals: existing.goals + row.goals,
+            assists: existing.assists + row.assists,
+            cleanSheet: existing.cleanSheet || row.cleanSheet,
+            yellowCards: existing.yellowCards + row.yellowCards,
+            redCards: existing.redCards + row.redCards,
+            sinBins: existing.sinBins + row.sinBins,
+            isMotm: existing.isMotm || row.isMotm,
+          },
+        });
+        await tx.appearanceStat.delete({ where: { id: row.id } });
+      } else {
+        await tx.appearanceStat.update({
+          where: { id: row.id },
+          data: { squadMemberId: target.id },
+        });
+      }
+    }
+    await tx.appearanceStat.updateMany({
+      where: { swappedForMemberId: source.id },
+      data: { swappedForMemberId: target.id },
+    });
+
+    // 5. SeasonStatOffset (@@unique([seasonId, squadMemberId]))
+    const [sourceOffsets, targetOffsets] = await Promise.all([
+      tx.seasonStatOffset.findMany({ where: { squadMemberId: source.id } }),
+      tx.seasonStatOffset.findMany({ where: { squadMemberId: target.id } }),
+    ]);
+    const targetOffsetBySeason = new Map(
+      targetOffsets.map((o) => [o.seasonId, o])
+    );
+    for (const row of sourceOffsets) {
+      const existing = targetOffsetBySeason.get(row.seasonId);
+      if (existing) {
+        await tx.seasonStatOffset.update({
+          where: { id: existing.id },
+          data: {
+            appearances: existing.appearances + row.appearances,
+            goals: existing.goals + row.goals,
+            assists: existing.assists + row.assists,
+            cleanSheets: existing.cleanSheets + row.cleanSheets,
+            motm: existing.motm + row.motm,
+            yellowCards: existing.yellowCards + row.yellowCards,
+            redCards: existing.redCards + row.redCards,
+            sinBins: existing.sinBins + row.sinBins,
+            minutes: existing.minutes + row.minutes,
+          },
+        });
+        await tx.seasonStatOffset.delete({ where: { id: row.id } });
+      } else {
+        await tx.seasonStatOffset.update({
+          where: { id: row.id },
+          data: { squadMemberId: target.id },
+        });
+      }
+    }
+
+    // 6. MotmVote (candidateMemberId)
+    await tx.motmVote.updateMany({
+      where: { candidateMemberId: source.id },
+      data: { candidateMemberId: target.id },
+    });
+
+    // 7. LedgerEntry (fees, fines, payments)
+    await tx.ledgerEntry.updateMany({
+      where: { squadMemberId: source.id },
+      data: { squadMemberId: target.id },
+    });
+
+    // 8. Fixture.motmWinnerMemberId
+    await tx.fixture.updateMany({
+      where: { motmWinnerMemberId: source.id },
+      data: { motmWinnerMemberId: target.id },
+    });
+
+    // 9. Team.kitBagHolderMemberId
+    await tx.team.updateMany({
+      where: { id: teamId, kitBagHolderMemberId: source.id },
+      data: { kitBagHolderMemberId: target.id },
+    });
+
+    // 10. Carry over GK rotation turns and missing shirtNumber/nickname
+    const latestGkAt =
+      source.lastGkAt && target.lastGkAt
+        ? source.lastGkAt > target.lastGkAt
+          ? source.lastGkAt
+          : target.lastGkAt
+        : source.lastGkAt ?? target.lastGkAt;
+
+    await tx.squadMember.update({
+      where: { id: target.id },
+      data: {
+        shirtNumber: target.shirtNumber ?? source.shirtNumber,
+        nickname: target.nickname ?? source.nickname,
+        gkTurnsCount: target.gkTurnsCount + source.gkTurnsCount,
+        lastGkAt: latestGkAt,
+      },
+    });
+
+    // 11. Delete the duplicate unclaimed member
+    await tx.squadMember.delete({ where: { id: source.id } });
+  });
+
+  revalidatePath(`/teams/${teamSlug}`);
+  revalidatePath(`/teams/${teamSlug}/squad`);
+  revalidatePath(`/teams/${teamSlug}/fixtures`);
+  revalidatePath(`/teams/${teamSlug}/finances`);
+  revalidatePath("/dashboard");
+
+  return {
+    success: `Merged "${source.displayName}" into "${target.displayName}".`,
+  };
+}
+
+export async function updateTeamSquadToolsAction(input: {
+  teamId: string;
+  teamSlug: string;
+  enableGkRotation?: boolean;
+  enableKitBagTracker?: boolean;
+}): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, input.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can configure squad tools." };
+  }
+
+  await prisma.team.update({
+    where: { id: input.teamId },
+    data: {
+      ...(typeof input.enableGkRotation === "boolean"
+        ? { enableGkRotation: input.enableGkRotation }
+        : {}),
+      ...(typeof input.enableKitBagTracker === "boolean"
+        ? { enableKitBagTracker: input.enableKitBagTracker }
+        : {}),
+    },
+  });
+
+  revalidatePath(`/teams/${input.teamSlug}/squad`);
+  return { ok: true };
+}
+
+export async function logGkTurnAction(input: {
+  teamId: string;
+  teamSlug: string;
+  memberId: string;
+  delta?: number;
+}): Promise<{
+  error?: string;
+  gkTurnsCount?: number;
+  lastGkAt?: string | null;
+}> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, input.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can update GK rotation." };
+  }
+
+  const member = await prisma.squadMember.findFirst({
+    where: { id: input.memberId, teamId: input.teamId },
+    select: { id: true, gkTurnsCount: true, lastGkAt: true },
+  });
+  if (!member) {
+    return { error: "Squad member not found." };
+  }
+
+  const delta = input.delta ?? 1;
+  const nextCount =
+    delta === 0 ? 0 : Math.max(0, member.gkTurnsCount + delta);
+  const nextLastGkAt =
+    delta > 0 ? new Date() : nextCount === 0 ? null : member.lastGkAt;
+
+  const updated = await prisma.squadMember.update({
+    where: { id: member.id },
+    data: {
+      gkTurnsCount: nextCount,
+      lastGkAt: nextLastGkAt,
+    },
+    select: { gkTurnsCount: true, lastGkAt: true },
+  });
+
+  revalidatePath(`/teams/${input.teamSlug}/squad`);
+  return {
+    gkTurnsCount: updated.gkTurnsCount,
+    lastGkAt: updated.lastGkAt ? updated.lastGkAt.toISOString() : null,
+  };
+}
+
+export async function toggleGkRotationExcludedAction(input: {
+  teamId: string;
+  teamSlug: string;
+  memberId: string;
+  excluded: boolean;
+}): Promise<{ error?: string; gkRotationExcluded?: boolean }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, input.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can update GK rotation." };
+  }
+
+  const member = await verifyMemberBelongsToTeam(input.memberId, input.teamId);
+  if (!member) {
+    return { error: "Squad member not found." };
+  }
+
+  const updated = await prisma.squadMember.update({
+    where: { id: member.id },
+    data: { gkRotationExcluded: input.excluded },
+    select: { gkRotationExcluded: true },
+  });
+
+  revalidatePath(`/teams/${input.teamSlug}/squad`);
+  return { gkRotationExcluded: updated.gkRotationExcluded };
+}
+
+export async function assignKitBagHolderAction(input: {
+  teamId: string;
+  teamSlug: string;
+  memberId: string | null;
+}): Promise<{
+  error?: string;
+  kitBagHolderMemberId?: string | null;
+  kitBagUpdatedAt?: string | null;
+}> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, input.teamId);
+  if (!access?.isManager) {
+    return { error: "Only team managers can update the kit bag holder." };
+  }
+
+  if (input.memberId) {
+    const member = await verifyMemberBelongsToTeam(
+      input.memberId,
+      input.teamId
+    );
+    if (!member) {
+      return { error: "Squad member not found." };
+    }
+  }
+
+  const updated = await prisma.team.update({
+    where: { id: input.teamId },
+    data: {
+      kitBagHolderMemberId: input.memberId,
+      kitBagUpdatedAt: input.memberId ? new Date() : null,
+    },
+    select: { kitBagHolderMemberId: true, kitBagUpdatedAt: true },
+  });
+
+  revalidatePath(`/teams/${input.teamSlug}/squad`);
+  return {
+    kitBagHolderMemberId: updated.kitBagHolderMemberId,
+    kitBagUpdatedAt: updated.kitBagUpdatedAt
+      ? updated.kitBagUpdatedAt.toISOString()
+      : null,
+  };
 }
