@@ -36,8 +36,11 @@ export const POSITION_SLOTS_BY_GROUP: Record<PositionGroup, string[]> = {
 export function derivePositionGroup(slotCode: string): PositionGroup {
   const upper = slotCode.trim().toUpperCase();
   if (upper === "GK") return "GK";
-  if (POSITION_SLOTS_BY_GROUP.DEF.includes(upper) || upper.endsWith("B")) return "DEF";
+  if (upper === "DEF" || POSITION_SLOTS_BY_GROUP.DEF.includes(upper) || upper.endsWith("B")) {
+    return "DEF";
+  }
   if (
+    upper === "FWD" ||
     POSITION_SLOTS_BY_GROUP.FWD.includes(upper) ||
     upper === "LW" ||
     upper === "RW" ||
@@ -47,6 +50,21 @@ export function derivePositionGroup(slotCode: string): PositionGroup {
     return "FWD";
   }
   return "MID";
+}
+
+export function isSmallSidedFormat(format: MatchFormat): boolean {
+  return MATCH_FORMATS[format].playersOnPitch <= 7;
+}
+
+export function formatPositionLabel(
+  format: MatchFormat,
+  slot: string,
+  group?: PositionGroup | null
+): string {
+  if (isSmallSidedFormat(format)) {
+    return group ?? derivePositionGroup(slot);
+  }
+  return slot || group || "CM";
 }
 
 export const MATCH_FORMATS: Record<MatchFormat, FormatDefinition> = {

@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
@@ -12,6 +13,42 @@ import { derivePositionGroup } from "@/lib/formats";
 import { calculateMatchFeesPence } from "@/lib/fee-calculator";
 import { resolveTeamStatConfig, type TeamStatConfig } from "@/lib/stat-config";
 import type { AppearanceType, MatchFeeMode, Prisma } from "@prisma/client";
+
+function isMotmPollEffectivelyOpen(fixture: {
+  motmPollOpen: boolean;
+  motmPollClosesAt: Date | null;
+}): boolean {
+  if (!fixture.motmPollOpen) return false;
+  if (fixture.motmPollClosesAt && fixture.motmPollClosesAt < new Date()) {
+    return false;
+  }
+  return true;
+}
+
+async function getEligibleMotmCandidateIds(fixtureId: string): Promise<Set<string>> {
+  const appearances = await prisma.appearanceStat.findMany({
+    where: {
+      fixtureId,
+      appearanceType: { in: ["STARTER", "SUB_PLAYED"] },
+    },
+    select: { squadMemberId: true },
+  });
+  if (appearances.length > 0) {
+    return new Set(appearances.map((a) => a.squadMemberId));
+  }
+  const selections = await prisma.matchdaySelection.findMany({
+    where: {
+      fixtureId,
+      isSelected: true,
+    },
+    select: { squadMemberId: true },
+  });
+  return new Set(selections.map((s) => s.squadMemberId));
+}
+
+function generateMotmPollToken(): string {
+  return crypto.randomBytes(16).toString("hex");
+}
 
 function revalidateMatchPaths(teamSlug: string, fixtureId: string) {
   revalidatePath("/dashboard");
@@ -133,6 +170,10 @@ export async function savePostMatchReportAction(payload: {
   const pollClosesAt = payload.openMotmPoll
     ? new Date(Date.now() + Math.max(1, payload.motmPollHours) * 60 * 60 * 1000)
     : undefined;
+  const pollTokenToSet =
+    payload.openMotmPoll && !fixture.motmPollToken
+      ? generateMotmPollToken()
+      : undefined;
 
   await prisma.$transaction(async (tx) => {
     // 1. Update fixture score, status & optional MOTM poll
@@ -146,6 +187,7 @@ export async function savePostMatchReportAction(payload: {
           ? {
               motmPollOpen: true,
               motmPollClosesAt: pollClosesAt,
+              ...(pollTokenToSet ? { motmPollToken: pollTokenToSet } : {}),
             }
           : {}),
       },
@@ -364,17 +406,22 @@ export async function castMotmVoteAction(
     verifyFixtureBelongsToTeam(fixtureId, teamId),
     verifyMemberBelongsToTeam(candidateMemberId, teamId),
   ]);
-  if (!fixture || !fixture.motmPollOpen) {
-    return { error: "The MOTM poll is not currently open." };
+  if (!fixture || !isMotmPollEffectivelyOpen(fixture)) {
+    return { error: "The MOTM voting window has closed." };
   }
   if (!candidate) {
     return { error: "Selected player does not belong to this team." };
   }
-  if (fixture.motmPollClosesAt && fixture.motmPollClosesAt < new Date()) {
-    return { error: "The MOTM voting window has closed." };
-  }
   if (access.memberId && access.memberId === candidateMemberId) {
     return { error: "Nice try — you can't vote for yourself!" };
+  }
+
+  const eligibleIds = await getEligibleMotmCandidateIds(fixtureId);
+  if (eligibleIds.size === 0) {
+    return { error: "No eligible matchday players are available to vote for yet." };
+  }
+  if (!eligibleIds.has(candidateMemberId)) {
+    return { error: "Only players who appeared in this match are eligible for MOTM." };
   }
 
   await prisma.motmVote.upsert({
@@ -433,36 +480,72 @@ export async function manageMotmPollAction(payload: {
 
   if (payload.action === "OPEN") {
     const hours = Math.max(1, payload.hours ?? 24);
+    const motmPollToken = fixture.motmPollToken ?? generateMotmPollToken();
     await prisma.fixture.update({
       where: { id: payload.fixtureId },
       data: {
         motmPollOpen: true,
         motmPollClosesAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+        motmPollToken,
       },
     });
     revalidateMatchPaths(payload.teamSlug, payload.fixtureId);
-    return { success: `Squad MOTM poll opened for ${hours} hours!` };
+    return {
+      success: `Squad MOTM poll opened for ${hours} hours!`,
+      motmPollToken,
+    };
   }
 
   let winnerMemberId: string | null = payload.overrideMemberId ?? null;
 
   if (payload.action === "CLOSE_AND_AWARD") {
-    const votes = await prisma.motmVote.findMany({
-      where: { fixtureId: payload.fixtureId },
-    });
+    const [votes, eligibleIds] = await Promise.all([
+      prisma.motmVote.findMany({
+        where: { fixtureId: payload.fixtureId },
+        include: {
+          candidate: {
+            select: { id: true, displayName: true, nickname: true },
+          },
+        },
+      }),
+      getEligibleMotmCandidateIds(payload.fixtureId),
+    ]);
     const counts = new Map<string, number>();
+    const nameById = new Map<string, string>();
     for (const v of votes) {
-      counts.set(v.candidateMemberId, (counts.get(v.candidateMemberId) ?? 0) + 1);
-    }
-    let topId: string | null = null;
-    let topVotes = 0;
-    for (const [cid, c] of counts.entries()) {
-      if (c > topVotes) {
-        topVotes = c;
-        topId = cid;
+      if (eligibleIds.size > 0 && !eligibleIds.has(v.candidateMemberId)) {
+        continue;
       }
+      counts.set(v.candidateMemberId, (counts.get(v.candidateMemberId) ?? 0) + 1);
+      nameById.set(
+        v.candidateMemberId,
+        v.candidate.nickname?.trim() || v.candidate.displayName
+      );
     }
-    winnerMemberId = topId;
+
+    let topVotes = 0;
+    for (const c of counts.values()) {
+      if (c > topVotes) topVotes = c;
+    }
+
+    if (topVotes > 0) {
+      const tiedIds = Array.from(counts.entries())
+        .filter(([, c]) => c === topVotes)
+        .map(([cid]) => cid);
+
+      if (tiedIds.length > 1) {
+        const tiedNames = tiedIds.map((id) => nameById.get(id) ?? "Player");
+        return {
+          error: `Tie for MOTM (${topVotes} votes each): ${tiedNames.join(
+            ", "
+          )}. Use Manager Override below to break the tie.`,
+          tiedMemberIds: tiedIds,
+        };
+      }
+      winnerMemberId = tiedIds[0] ?? null;
+    } else {
+      winnerMemberId = null;
+    }
   }
 
   await prisma.$transaction([
@@ -496,6 +579,39 @@ export async function manageMotmPollAction(payload: {
       ? "Man of the Match awarded and updated in Team Stats!"
       : "MOTM poll closed (no votes cast yet — use Manager Override if needed).",
   };
+}
+
+/**
+ * Lazily generates and returns a fixture's shareable MOTM poll token.
+ */
+export async function ensureMotmPollTokenAction(
+  teamId: string,
+  teamSlug: string,
+  fixtureId: string
+): Promise<{ token?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access || access.isPendingApproval) {
+    return { error: "Only squad members can share the MOTM poll link." };
+  }
+
+  const fixture = await verifyFixtureBelongsToTeam(fixtureId, teamId);
+  if (!fixture) {
+    return { error: "Fixture not found on this team." };
+  }
+
+  if (fixture.motmPollToken) {
+    return { token: fixture.motmPollToken };
+  }
+
+  const token = generateMotmPollToken();
+  await prisma.fixture.update({
+    where: { id: fixtureId },
+    data: { motmPollToken: token },
+  });
+
+  revalidateMatchPaths(teamSlug, fixtureId);
+  return { token };
 }
 
 export async function upsertPlayerMatchStatAction(payload: {

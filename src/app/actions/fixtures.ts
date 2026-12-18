@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -112,9 +113,15 @@ export async function createFixtureAction(
 
   const cutoffDate = String(formData.get("rsvpCutoffDate") ?? "").trim();
   const cutoffTime = String(formData.get("rsvpCutoffTime") ?? "20:00").trim();
-  const rsvpCutoffAt = cutoffDate
-    ? new Date(`${cutoffDate}T${cutoffTime || "20:00"}:00`)
-    : null;
+  const cutoffTouched = String(formData.get("rsvpCutoffCleared") ?? "") === "1";
+  let rsvpCutoffAt: Date | null = null;
+  if (cutoffDate) {
+    rsvpCutoffAt = new Date(`${cutoffDate}T${cutoffTime || "20:00"}:00`);
+  } else if (!cutoffTouched && team.defaultRsvpCutoffHours && team.defaultRsvpCutoffHours > 0) {
+    rsvpCutoffAt = new Date(
+      kickoffAt.getTime() - team.defaultRsvpCutoffHours * 60 * 60 * 1000
+    );
+  }
 
   const durationMins =
     parseInt(String(formData.get("durationMins") ?? ""), 10) ||
@@ -426,4 +433,36 @@ export async function confirmMatchdaySelectionAction(
   return {
     success: `Matchday squad confirmed (${safeSelectedIds.length} players selected).`,
   };
+}
+
+export async function ensureTeamCalendarTokenAction(
+  teamId: string,
+  teamSlug: string
+): Promise<{ calendarToken?: string; error?: string }> {
+  const user = await requireUser();
+  const access = await getUserTeamAccess(user.id, teamId);
+  if (!access || access.isPendingApproval) {
+    return { error: "Only approved squad members can access the team calendar." };
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: { id: true, calendarToken: true },
+  });
+  if (!team) {
+    return { error: "Team not found." };
+  }
+
+  if (team.calendarToken) {
+    return { calendarToken: team.calendarToken };
+  }
+
+  const token = crypto.randomBytes(16).toString("hex");
+  await prisma.team.update({
+    where: { id: teamId },
+    data: { calendarToken: token },
+  });
+
+  revalidatePath(`/teams/${teamSlug}/fixtures`);
+  return { calendarToken: token };
 }

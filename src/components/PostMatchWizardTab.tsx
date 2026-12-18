@@ -11,14 +11,21 @@ import {
   CheckCircle2,
   Lock,
   Sparkles,
+  Link2,
+  Check,
 } from "lucide-react";
 import {
   castMotmVoteAction,
+  ensureMotmPollTokenAction,
   manageMotmPollAction,
   savePostMatchReportAction,
   type PostMatchAppearanceRowInput,
 } from "@/app/actions/post-match";
-import { POSITION_SLOTS_BY_GROUP, derivePositionGroup } from "@/lib/formats";
+import {
+  POSITION_SLOTS_BY_GROUP,
+  derivePositionGroup,
+  formatPositionLabel,
+} from "@/lib/formats";
 import { formatPence } from "@/lib/money";
 import { getPrimaryPlayerName, hasDistinctNickname } from "@/lib/names";
 import { JerseyIcon } from "@/components/TeamBadgeAndKitVisuals";
@@ -26,6 +33,7 @@ import type {
   AppearanceType,
   KitPattern,
   MatchFeeMode,
+  MatchFormat,
 } from "@prisma/client";
 
 export interface PostMatchInitialRow {
@@ -49,10 +57,12 @@ export interface PostMatchInitialRow {
 export interface MotmPollStateData {
   pollOpen: boolean;
   pollClosesIso: string | null;
+  motmPollToken: string | null;
   winnerMemberId: string | null;
   myVotedCandidateId: string | null;
   voteCountsByMemberId: Record<string, number>;
   totalVotes: number;
+  eligibleCandidateIds: string[];
 }
 
 const ALL_SLOTS = [
@@ -66,6 +76,7 @@ export function PostMatchWizardTab({
   teamId,
   teamSlug,
   teamName,
+  format,
   opponent,
   fixtureId,
   durationMins,
@@ -84,6 +95,7 @@ export function PostMatchWizardTab({
   teamId: string;
   teamSlug: string;
   teamName: string;
+  format: MatchFormat;
   opponent: string;
   fixtureId: string;
   durationMins: number;
@@ -99,6 +111,15 @@ export function PostMatchWizardTab({
   myMemberId: string | null;
   canManage: boolean;
 }) {
+  const isPollEffectivelyOpen =
+    motmState.pollOpen &&
+    (!motmState.pollClosesIso ||
+      new Date(motmState.pollClosesIso).getTime() > Date.now());
+  const isPollExpired =
+    motmState.pollOpen &&
+    Boolean(motmState.pollClosesIso) &&
+    new Date(motmState.pollClosesIso!).getTime() <= Date.now();
+
   const [teamGoals, setTeamGoals] = useState<number>(initialTeamGoals ?? 0);
   const [opponentGoals, setOpponentGoals] = useState<number>(
     initialOpponentGoals ?? 0
@@ -107,12 +128,21 @@ export function PostMatchWizardTab({
   const [autoGenerateFees, setAutoGenerateFees] = useState(true);
   const [feeMode, setFeeMode] = useState<MatchFeeMode>(defaultFeeMode);
   const [applyNoShowFines, setApplyNoShowFines] = useState(true);
-  const [openMotmPoll, setOpenMotmPoll] = useState(!motmState.pollOpen && !motmState.winnerMemberId);
+  const [openMotmPoll, setOpenMotmPoll] = useState(
+    !isPollEffectivelyOpen && !motmState.winnerMemberId
+  );
   const [motmPollHours, setMotmPollHours] = useState(24);
   const [overrideWinnerId, setOverrideWinnerId] = useState(
     motmState.winnerMemberId ?? ""
   );
-  const [toast, setToast] = useState<string | null>(null);
+  const [pollToken, setPollToken] = useState<string | null>(
+    motmState.motmPollToken
+  );
+  const [copiedPollLink, setCopiedPollLink] = useState(false);
+  const [toast, setToast] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const updateRow = (
@@ -177,7 +207,13 @@ export function PostMatchWizardTab({
         motmPollHours,
         rows: activeRows,
       });
-      setToast(res.error ?? res.success ?? null);
+      setToast(
+        res.error
+          ? { type: "error", text: res.error }
+          : res.success
+          ? { type: "ok", text: res.success }
+          : null
+      );
     });
   };
 
@@ -189,7 +225,13 @@ export function PostMatchWizardTab({
         fixtureId,
         candidateId
       );
-      setToast(res.error ?? res.success ?? null);
+      setToast(
+        res.error
+          ? { type: "error", text: res.error }
+          : res.success
+          ? { type: "ok", text: res.success }
+          : null
+      );
     });
   };
 
@@ -205,13 +247,83 @@ export function PostMatchWizardTab({
         hours: motmPollHours,
         overrideMemberId: overrideWinnerId || undefined,
       });
-      setToast(res.error ?? res.success ?? null);
+      if ("motmPollToken" in res && res.motmPollToken) {
+        setPollToken(res.motmPollToken);
+      }
+      setToast(
+        res.error
+          ? { type: "error", text: res.error }
+          : res.success
+          ? { type: "ok", text: res.success }
+          : null
+      );
     });
   };
 
-  const eligibleMotmCandidates = rows.filter(
-    (r) => r.appearanceType === "STARTER" || r.appearanceType === "SUB_PLAYED"
+  const handleCopyMotmPollLink = async () => {
+    let activeToken = pollToken;
+    if (!activeToken) {
+      const res = await ensureMotmPollTokenAction(teamId, teamSlug, fixtureId);
+      if (res.error || !res.token) {
+        setToast({
+          type: "error",
+          text: res.error ?? "Could not generate MOTM poll link.",
+        });
+        return;
+      }
+      activeToken = res.token;
+      setPollToken(activeToken);
+    }
+
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "http://localhost:3000";
+    const pollUrl = `${origin}/poll/motm/${activeToken}`;
+    const scorePart =
+      initialTeamGoals !== null && initialOpponentGoals !== null
+        ? ` (${initialTeamGoals}–${initialOpponentGoals})`
+        : "";
+    const msg =
+      `🏆 *Man of the Match Poll*\n` +
+      `${teamName} vs ${opponent}${scorePart}\n\n` +
+      `Cast your anonymous MOTM vote here (no login needed):\n${pollUrl}`;
+
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedPollLink(true);
+      setTimeout(() => setCopiedPollLink(false), 2200);
+    } catch {
+      setToast({ type: "ok", text: `MOTM link: ${pollUrl}` });
+    }
+  };
+
+  const eligibleIdSet = new Set(motmState.eligibleCandidateIds);
+  const eligibleMotmCandidates =
+    eligibleIdSet.size > 0
+      ? rows.filter((r) => eligibleIdSet.has(r.squadMemberId))
+      : rows.filter(
+          (r) =>
+            r.appearanceType === "STARTER" || r.appearanceType === "SUB_PLAYED"
+        );
+
+  const maxCandidateVotes = eligibleMotmCandidates.reduce((max, c) => {
+    const v = motmState.voteCountsByMemberId[c.squadMemberId] ?? 0;
+    return v > max ? v : max;
+  }, 0);
+  const tiedLeaderIds = new Set(
+    maxCandidateVotes > 0
+      ? eligibleMotmCandidates
+          .filter(
+            (c) =>
+              (motmState.voteCountsByMemberId[c.squadMemberId] ?? 0) ===
+              maxCandidateVotes
+          )
+          .map((c) => c.squadMemberId)
+      : []
   );
+  const hasTieForFirst = tiedLeaderIds.size > 1;
+
   const winnerRow = rows.find(
     (r) => r.squadMemberId === motmState.winnerMemberId
   );
@@ -220,25 +332,31 @@ export function PostMatchWizardTab({
   return (
     <div className="space-y-6">
       {toast && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-200">
-          {toast}
+        <div
+          className={`rounded-lg border px-4 py-3 text-xs font-semibold ${
+            toast.type === "error"
+              ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+              : "border-white/[0.14] bg-[#111114] text-zinc-100"
+          }`}
+        >
+          {toast.text}
         </div>
       )}
 
       {/* SQUAD MOTM POLL CARD (Visible to both Players & Managers) */}
-      <div className="rounded-lg border border-amber-500/35 bg-gradient-to-br from-amber-950/25 via-slate-900 to-slate-900 p-5">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#050507] text-white">
               <Award className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-base font-extrabold text-white">
                 Man of the Match (MOTM) Poll
               </h2>
-              <p className="text-xs text-slate-400">
-                {motmState.pollOpen
-                  ? `Voting is OPEN (${motmState.totalVotes} squad vote${
+              <p className="text-xs text-zinc-400">
+                {isPollEffectivelyOpen
+                  ? `Voting is OPEN (${motmState.totalVotes} vote${
                       motmState.totalVotes === 1 ? "" : "s"
                     } cast)`
                   : winnerRow
@@ -246,45 +364,103 @@ export function PostMatchWizardTab({
                       winnerRow.displayName,
                       winnerRow.nickname
                     )}`
+                  : isPollExpired
+                  ? `Voting window closed (${motmState.totalVotes} vote${
+                      motmState.totalVotes === 1 ? "" : "s"
+                    } cast — ready to award)`
                   : "Poll not opened yet — open below after full-time"}
               </p>
             </div>
           </div>
 
-          {canManage && (
-            <div className="flex flex-wrap items-center gap-2">
-              {!motmState.pollOpen ? (
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => handleMotmAdmin("OPEN")}
-                  className="rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                >
-                  Open Squad Poll ({motmPollHours}h)
-                </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {(isPollEffectivelyOpen || pollToken) && (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleCopyMotmPollLink}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white disabled:opacity-50"
+              >
+                {copiedPollLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-white" />
+                    Copied Poll Link
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5 text-zinc-400" />
+                    Copy MOTM Poll Link
+                  </>
+                )}
+              </button>
+            )}
+
+            {canManage &&
+              (!isPollEffectivelyOpen ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleMotmAdmin("OPEN")}
+                    className="rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                  >
+                    {isPollExpired
+                      ? `Reopen Poll (${motmPollHours}h)`
+                      : `Open Squad Poll (${motmPollHours}h)`}
+                  </button>
+                  {isPollExpired && !winnerRow && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => handleMotmAdmin("CLOSE_AND_AWARD")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.06] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/[0.12] disabled:opacity-50"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      Crown Winner
+                    </button>
+                  )}
+                </>
               ) : (
                 <button
                   type="button"
                   disabled={isPending}
                   onClick={() => handleMotmAdmin("CLOSE_AND_AWARD")}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
                 >
                   <Lock className="h-3.5 w-3.5" />
                   Close Poll & Crown Winner
                 </button>
-              )}
-            </div>
-          )}
+              ))}
+          </div>
         </div>
 
-        {/* Voting Grid when Poll is Open */}
-        {motmState.pollOpen && eligibleMotmCandidates.length > 0 && (
+        {/* Tied Leaders Callout */}
+        {canManage && hasTieForFirst && !winnerRow && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.14] bg-[#050507] px-3.5 py-2.5 text-xs text-zinc-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-white" />
+            <span>
+              <strong className="text-white">
+                Tied for 1st ({maxCandidateVotes} votes each):
+              </strong>{" "}
+              {eligibleMotmCandidates
+                .filter((c) => tiedLeaderIds.has(c.squadMemberId))
+                .map((c) => getPrimaryPlayerName(c.displayName, c.nickname))
+                .join(", ")}
+              . Use Manager Override below to break the tie.
+            </span>
+          </div>
+        )}
+
+        {/* Voting Grid when Poll is Effectively Open */}
+        {isPollEffectivelyOpen && eligibleMotmCandidates.length > 0 && (
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {eligibleMotmCandidates.map((c) => {
               const isSelf = myMemberId === c.squadMemberId;
               const isMyVote =
                 motmState.myVotedCandidateId === c.squadMemberId;
               const votes = motmState.voteCountsByMemberId[c.squadMemberId] ?? 0;
+              const isTiedLeader =
+                canManage && hasTieForFirst && tiedLeaderIds.has(c.squadMemberId);
 
               return (
                 <button
@@ -292,10 +468,12 @@ export function PostMatchWizardTab({
                   type="button"
                   disabled={isSelf || isPending}
                   onClick={() => handleVoteMotm(c.squadMemberId)}
-                  className={`flex items-center justify-between rounded-xl border p-2.5 text-left transition ${
+                  className={`flex items-center justify-between rounded-lg border p-2.5 text-left transition ${
                     isMyVote
-                      ? "border-amber-400 bg-amber-500/20 ring-1 ring-amber-400"
-                      : "border-slate-800 bg-slate-950/75 hover:border-amber-500/40"
+                      ? "border-white bg-white text-black"
+                      : isTiedLeader
+                      ? "border-white/40 bg-[#050507] text-white"
+                      : "border-white/[0.08] bg-[#050507] text-white hover:border-white/25"
                   } ${isSelf ? "cursor-not-allowed opacity-50" : ""}`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -307,26 +485,43 @@ export function PostMatchWizardTab({
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold text-white">
+                      <div
+                        className={`truncate text-xs font-bold ${
+                          isMyVote ? "text-black" : "text-white"
+                        }`}
+                      >
                         {getPrimaryPlayerName(c.displayName, c.nickname)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
-                        {c.startingSlot}
-                        {c.goals > 0 ? ` • ⚽ ${c.goals}` : ""}
-                        {c.assists > 0 ? ` • 🅰️ ${c.assists}` : ""}
-                        {isSelf ? " • (Can't vote self)" : ""}
+                      <div
+                        className={`text-[10px] ${
+                          isMyVote ? "text-zinc-700" : "text-zinc-400"
+                        }`}
+                      >
+                        {formatPositionLabel(format, c.startingSlot)}
+                        {c.goals > 0 ? ` · ${c.goals}G` : ""}
+                        {c.assists > 0 ? ` · ${c.assists}A` : ""}
+                        {isSelf ? " · (Can't vote self)" : ""}
                       </div>
                     </div>
                   </div>
 
                   <div className="shrink-0 text-right">
                     {isMyVote && (
-                      <span className="block text-[10px] font-bold text-amber-300">
+                      <span className="block text-[10px] font-bold text-black">
                         Your Vote
                       </span>
                     )}
+                    {isTiedLeader && !isMyVote && (
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-white">
+                        Tied
+                      </span>
+                    )}
                     {canManage && (
-                      <span className="text-[11px] font-bold text-slate-300">
+                      <span
+                        className={`text-[11px] font-bold num ${
+                          isMyVote ? "text-zinc-800" : "text-zinc-300"
+                        }`}
+                      >
                         {votes} vote{votes === 1 ? "" : "s"}
                       </span>
                     )}
@@ -339,30 +534,38 @@ export function PostMatchWizardTab({
 
         {/* Manager MOTM Override / Tie-Breaker */}
         {canManage && eligibleMotmCandidates.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3 text-xs">
-            <span className="text-slate-400">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3 text-xs">
+            <span className="text-zinc-400">
               Manager Override / Tie-Breaker:
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={overrideWinnerId}
                 onChange={(e) => setOverrideWinnerId(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+                className="rounded-lg border border-white/[0.1] bg-[#050507] px-3 py-1.5 text-xs text-white"
               >
                 <option value="">Select MOTM winner...</option>
-                {eligibleMotmCandidates.map((c) => (
-                  <option key={c.squadMemberId} value={c.squadMemberId}>
-                    #{c.shirtNumber ?? "—"}{" "}
-                    {getPrimaryPlayerName(c.displayName, c.nickname)} (
-                    {motmState.voteCountsByMemberId[c.squadMemberId] ?? 0} votes)
-                  </option>
-                ))}
+                {eligibleMotmCandidates.map((c) => {
+                  const vCount =
+                    motmState.voteCountsByMemberId[c.squadMemberId] ?? 0;
+                  const tiedTag =
+                    hasTieForFirst && tiedLeaderIds.has(c.squadMemberId)
+                      ? " [TIED]"
+                      : "";
+                  return (
+                    <option key={c.squadMemberId} value={c.squadMemberId}>
+                      #{c.shirtNumber ?? "—"}{" "}
+                      {getPrimaryPlayerName(c.displayName, c.nickname)} (
+                      {vCount} vote{vCount === 1 ? "" : "s"}){tiedTag}
+                    </option>
+                  );
+                })}
               </select>
               <button
                 type="button"
                 disabled={!overrideWinnerId || isPending}
                 onClick={() => handleMotmAdmin("OVERRIDE_WINNER")}
-                className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 font-bold text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                className="rounded-lg border border-white/[0.14] bg-white/[0.06] px-3 py-1.5 font-bold text-white transition hover:bg-white/[0.12] disabled:opacity-50"
               >
                 Award MOTM Override
               </button>

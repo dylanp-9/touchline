@@ -213,6 +213,8 @@ model Team {
   secondaryKitHex          String          @default("#ffffff")
   homeVenue                String?
   inviteToken              String          @unique
+  calendarToken            String?         @unique
+  defaultRsvpCutoffHours   Int?
   statConfig               Json?
 
   // Match Fee Configuration (all values strictly integer pence)
@@ -364,6 +366,7 @@ model Fixture {
   motmPollOpen           Boolean             @default(false)
   motmPollClosesAt       DateTime?
   motmWinnerMemberId     String?
+  motmPollToken          String?             @unique
   notes                  String?
   externalFixtureKey     String?
 
@@ -505,15 +508,17 @@ model SeasonStatOffset {
 model MotmVote {
   id                String      @id @default(cuid())
   fixtureId         String
-  voterUserId       String
+  voterUserId       String?
+  anonymousVoterId  String?
   candidateMemberId String
   createdAt         DateTime    @default(now())
 
   fixture           Fixture     @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
-  voter             User        @relation("MotmVoter", fields: [voterUserId], references: [id], onDelete: Cascade)
+  voter             User?       @relation("MotmVoter", fields: [voterUserId], references: [id], onDelete: Cascade)
   candidate         SquadMember @relation("MotmCandidate", fields: [candidateMemberId], references: [id], onDelete: Cascade)
 
   @@unique([fixtureId, voterUserId])
+  @@unique([fixtureId, anonymousVoterId])
 }
 
 model FineTariff {

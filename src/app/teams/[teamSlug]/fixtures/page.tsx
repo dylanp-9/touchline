@@ -173,6 +173,8 @@ export default async function TeamFixturesPage({
         teamSlug={team.slug}
         teamName={team.name}
         teamFormat={team.format}
+        calendarToken={team.calendarToken}
+        defaultRsvpCutoffHours={team.defaultRsvpCutoffHours}
         defaultVenue={team.homeVenue}
         defaultDurationMins={team.defaultDurationMins}
         competitions={competitions}

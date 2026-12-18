@@ -15,6 +15,7 @@ import {
 } from "@/lib/money";
 import { RsvpQuickButtons } from "@/components/RsvpQuickButtons";
 import { AnnounceFixtureButton } from "@/components/AnnounceFixtureButton";
+import { ChaseUnrepliedButton } from "@/components/ChaseUnrepliedButton";
 import { getPrimaryPlayerName } from "@/lib/names";
 
 export default async function TeamOverviewPage({
@@ -111,7 +112,7 @@ export default async function TeamOverviewPage({
           <h1 className="mt-3 font-display text-2xl font-extrabold uppercase tracking-tight text-white">
             Claim Pending Manager Approval
           </h1>
-          <p className="mt-2 text-sm text-slate-300">
+          <p className="mt-2 text-sm text-zinc-300">
             Your request to claim{" "}
             <strong className="text-white">
               #{myProfile?.shirtNumber ?? "—"}{" "}
@@ -159,9 +160,31 @@ export default async function TeamOverviewPage({
   const repliedIds = new Set(
     nextMatch?.availabilities.map((a) => a.squadMemberId) ?? []
   );
-  const missingRsvps = nextMatch
-    ? regularSquad.filter((m) => !repliedIds.has(m.id)).length
-    : 0;
+  const unrepliedMembers = nextMatch
+    ? regularSquad.filter((m) => !repliedIds.has(m.id))
+    : [];
+  const missingRsvps = unrepliedMembers.length;
+  const nextMatchInNames = nextMatch
+    ? team.squad
+        .filter((m) =>
+          nextMatch.availabilities.some(
+            (a) => a.squadMemberId === m.id && a.status === "AVAILABLE"
+          )
+        )
+        .map((m) => getPrimaryPlayerName(m.displayName, m.nickname))
+    : [];
+  const nextMatchMaybeNames = nextMatch
+    ? team.squad
+        .filter((m) =>
+          nextMatch.availabilities.some(
+            (a) => a.squadMemberId === m.id && a.status === "MAYBE"
+          )
+        )
+        .map((m) => getPrimaryPlayerName(m.displayName, m.nickname))
+    : [];
+  const nextMatchUnrepliedNames = unrepliedMembers.map((m) =>
+    getPrimaryPlayerName(m.displayName, m.nickname)
+  );
   const playersOwing = regularSquad.filter(
     (m) => (ledger.playerBalancesPence.get(m.id) ?? 0) < 0
   ).length;
@@ -211,7 +234,7 @@ export default async function TeamOverviewPage({
       activeTab="overview"
     >
       {(claimed === "1" || alreadyClaimed === "1") && myProfile && (
-        <div className="mb-5 flex items-center gap-2.5 text-sm text-slate-200">
+        <div className="mb-5 flex items-center gap-2.5 text-sm text-zinc-200">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-team-text" />
           You&apos;re in as #{myProfile.shirtNumber ?? "—"}{" "}
           {getPrimaryPlayerName(myProfile.displayName, myProfile.nickname)}.
@@ -232,7 +255,7 @@ export default async function TeamOverviewPage({
           <h1 className="truncate font-display text-3xl font-bold uppercase leading-none text-white">
             {team.name}
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-zinc-400">
             {fmt.label}
             {activeSeason ? ` · ${activeSeason.name}` : ""}
           </p>
@@ -256,19 +279,41 @@ export default async function TeamOverviewPage({
       </div>
 
       {/* Manager to-do strip */}
-      {todo.length > 0 && (
+      {(todo.length > 0 || (nextMatch && missingRsvps > 0)) && (
         <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <span className="shrink-0 self-center text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+          <span className="shrink-0 self-center text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
             To do
           </span>
+          {nextMatch && missingRsvps > 0 && (
+            <ChaseUnrepliedButton
+              label={`Chase Unreplied (${missingRsvps})`}
+              payload={{
+                teamName: team.name,
+                teamSlug: team.slug,
+                fixtureId: nextMatch.id,
+                opponent: nextMatch.opponent,
+                kickoffLabel: `${fmtDate(nextMatch.kickoffAt)} · ${fmtTime(
+                  nextMatch.kickoffAt
+                )}`,
+                rsvpCutoffLabel: nextMatch.rsvpCutoffAt
+                  ? `${fmtDate(nextMatch.rsvpCutoffAt)} ${fmtTime(
+                      nextMatch.rsvpCutoffAt
+                    )}`
+                  : null,
+                inNames: nextMatchInNames,
+                maybeNames: nextMatchMaybeNames,
+                unrepliedNames: nextMatchUnrepliedNames,
+              }}
+            />
+          )}
           {todo.map((t) => (
             <Link
               key={t.label}
               href={t.href}
-              className="press inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5"
+              className="press inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/5"
             >
               {t.label}
-              <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+              <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
             </Link>
           ))}
         </div>
@@ -335,6 +380,7 @@ export default async function TeamOverviewPage({
               fixtureId={nextMatch.id}
               opponent={nextMatch.opponent}
               competitionName={nextMatch.competition.name}
+              format={team.format}
               venueType={nextMatch.venueType}
               venueName={nextMatch.venueName}
               fallbackHomeVenue={team.homeVenue}
@@ -376,14 +422,14 @@ export default async function TeamOverviewPage({
                   href={`/teams/${team.slug}/fixtures/${fix.id}`}
                   className="flex min-w-0 flex-1 items-center gap-3"
                 >
-                  <div className="w-14 shrink-0 num text-sm font-semibold uppercase text-slate-400">
+                  <div className="w-14 shrink-0 num text-sm font-semibold uppercase text-zinc-400">
                     {fmtDate(fix.kickoffAt).split(" ").slice(1).join(" ")}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-white">
                       vs {fix.opponent}
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-zinc-500">
                       {fix.competition.name} · {fmtTime(fix.kickoffAt)}
                     </p>
                   </div>
@@ -395,6 +441,7 @@ export default async function TeamOverviewPage({
                     fixtureId={fix.id}
                     opponent={fix.opponent}
                     competitionName={fix.competition.name}
+                    format={team.format}
                     venueType={fix.venueType}
                     venueName={fix.venueName}
                     fallbackHomeVenue={team.homeVenue}
@@ -405,7 +452,7 @@ export default async function TeamOverviewPage({
                   <Link
                     href={`/teams/${team.slug}/fixtures/${fix.id}`}
                     aria-label={`Open ${fix.opponent} fixture`}
-                    className="p-1 text-slate-600 hover:text-slate-300"
+                    className="p-1 text-zinc-600 hover:text-zinc-300"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Link>

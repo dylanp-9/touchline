@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Check, MessageCircle } from "lucide-react";
+import { isSmallSidedFormat } from "@/lib/formats";
+import type { MatchFormat } from "@prisma/client";
 
 export interface AnnounceFixtureProps {
   teamName: string;
@@ -9,6 +11,7 @@ export interface AnnounceFixtureProps {
   fixtureId: string;
   opponent: string;
   competitionName?: string;
+  format?: MatchFormat;
   venueType: string;
   venueName: string | null;
   fallbackHomeVenue?: string | null;
@@ -24,6 +27,7 @@ export function buildFixtureAnnouncementMessage({
   fixtureId,
   opponent,
   competitionName,
+  format,
   venueType,
   venueName,
   fallbackHomeVenue,
@@ -43,24 +47,33 @@ export function buildFixtureAnnouncementMessage({
     minute: "2-digit",
   });
 
+  const smallSided = format ? isSmallSidedFormat(format) : false;
   const venueTypeLabel =
     venueType === "HOME" ? "Home" : venueType === "AWAY" ? "Away" : "Neutral";
   const resolvedVenue =
     venueName?.trim() ||
     (venueType === "HOME" && fallbackHomeVenue?.trim()
       ? fallbackHomeVenue.trim()
+      : smallSided
+      ? "TBC"
       : `${venueTypeLabel} (TBC)`);
 
   const fixtureUrl = `${origin}/teams/${teamSlug}/fixtures/${fixtureId}`;
-  const compSuffix = competitionName ? ` • ${competitionName}` : "";
 
-  const lines = [
-    `⚽ *MATCHDAY: ${teamName} vs ${opponent}*`,
-    `🏆 ${venueTypeLabel}${compSuffix}`,
-    `📅 *Date:* ${dateStr}`,
-    `⏰ *Kick-off:* ${timeStr}`,
-    `📍 *Venue:* ${resolvedVenue}`,
-  ];
+  const lines = [`⚽ *MATCHDAY: ${teamName} vs ${opponent}*`];
+
+  if (smallSided) {
+    if (competitionName) {
+      lines.push(`🏆 ${competitionName}`);
+    }
+  } else {
+    const compSuffix = competitionName ? ` • ${competitionName}` : "";
+    lines.push(`🏆 ${venueTypeLabel}${compSuffix}`);
+  }
+
+  lines.push(`📅 *Date:* ${dateStr}`);
+  lines.push(`⏰ *Kick-off:* ${timeStr}`);
+  lines.push(`📍 *Venue:* ${resolvedVenue}`);
 
   if (notes?.trim()) {
     lines.push(`📋 *Notes:* ${notes.trim()}`);
@@ -79,6 +92,7 @@ export function AnnounceFixtureButton({
   fixtureId,
   opponent,
   competitionName,
+  format,
   venueType,
   venueName,
   fallbackHomeVenue,
@@ -104,6 +118,7 @@ export function AnnounceFixtureButton({
       fixtureId,
       opponent,
       competitionName,
+      format,
       venueType,
       venueName,
       fallbackHomeVenue,
@@ -136,12 +151,12 @@ export function AnnounceFixtureButton({
 
   const baseStyles =
     variant === "hero"
-      ? "inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/25"
+      ? "inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.08] px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/[0.14]"
       : variant === "icon"
-      ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/15 text-emerald-300 transition hover:bg-emerald-500/25"
+      ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-[#050507] text-zinc-300 transition hover:border-white/25 hover:text-white"
       : variant === "compact"
-      ? "inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
-      : "inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25";
+      ? "inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#111114] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-white/25 hover:text-white"
+      : "inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-xs font-bold text-white transition hover:border-white/25";
 
   return (
     <button
@@ -157,18 +172,18 @@ export function AnnounceFixtureButton({
     >
       {copied ? (
         variant === "icon" ? (
-          <Check className="h-4 w-4 text-emerald-400" />
+          <Check className="h-4 w-4 text-white" />
         ) : (
           <>
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            <Check className="h-3.5 w-3.5 text-white" />
             Copied for WhatsApp!
           </>
         )
       ) : variant === "icon" ? (
-        <MessageCircle className="h-4 w-4 text-emerald-400" />
+        <MessageCircle className="h-4 w-4" />
       ) : (
         <>
-          <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+          <MessageCircle className="h-3.5 w-3.5 text-zinc-400" />
           Announce Fixture
         </>
       )}

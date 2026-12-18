@@ -120,6 +120,7 @@ export default async function FixtureDetailPage({
       memberType: m.memberType,
       rsvpStatus: rsvp?.status ?? null,
       rsvpNote: rsvp?.note ?? null,
+      rsvpUpdatedIso: rsvp?.updatedAt.toISOString() ?? null,
       isSelected: selectedByMember.has(m.id),
       balancePence: ledger.playerBalancesPence.get(m.id) ?? 0,
     };
@@ -204,13 +205,27 @@ export default async function FixtureDetailPage({
     }
   }
 
+  const appearedIds = fixture.appearances
+    .filter(
+      (a) => a.appearanceType === "STARTER" || a.appearanceType === "SUB_PLAYED"
+    )
+    .map((a) => a.squadMemberId);
+  const eligibleCandidateIds =
+    appearedIds.length > 0
+      ? appearedIds
+      : fixture.selections
+          .filter((s) => s.isSelected)
+          .map((s) => s.squadMemberId);
+
   const motmState: MotmPollStateData = {
     pollOpen: fixture.motmPollOpen,
     pollClosesIso: fixture.motmPollClosesAt?.toISOString() ?? null,
+    motmPollToken: fixture.motmPollToken,
     winnerMemberId: fixture.motmWinnerMemberId,
     myVotedCandidateId,
     voteCountsByMemberId,
     totalVotes: fixture.motmVotes.length,
+    eligibleCandidateIds,
   };
 
   const kickoffLabel = `${fixture.kickoffAt.toLocaleDateString("en-GB", {
@@ -266,6 +281,7 @@ export default async function FixtureDetailPage({
         fallbackHomeVenue={team.homeVenue}
         kickoffIso={fixture.kickoffAt.toISOString()}
         kickoffLabel={kickoffLabel}
+        rsvpCutoffIso={fixture.rsvpCutoffAt?.toISOString() ?? null}
         rsvpCutoffLabel={rsvpCutoffLabel}
         notes={fixture.notes}
         initialVisibility={fixture.lineupVisibility}
