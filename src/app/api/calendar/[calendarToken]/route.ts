@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isSmallSidedFormat } from "@/lib/formats";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import type { MatchFormat } from "@prisma/client";
+
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 function getCalendarDurationMins(format: MatchFormat): number {
   switch (format) {
@@ -44,6 +47,22 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ calendarToken: string }> }
 ) {
+  const ipLimit = checkRateLimit({
+    namespace: "calendar-feed-ip",
+    identifier: getClientIp(request),
+    limit: 60,
+    windowMs: FIFTEEN_MINUTES_MS,
+  });
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many calendar requests. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+      }
+    );
+  }
+
   const { calendarToken } = await context.params;
   if (!calendarToken || calendarToken.length < 8) {
     return new NextResponse("Invalid calendar token.", { status: 400 });

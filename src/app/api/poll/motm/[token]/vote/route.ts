@@ -1,14 +1,31 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const VOTER_COOKIE_NAME = "touchline_motm_voter";
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
+  const ipLimit = checkRateLimit({
+    namespace: "motm-vote-ip",
+    identifier: getClientIp(request),
+    limit: 15,
+    windowMs: FIFTEEN_MINUTES_MS,
+  });
+  if (!ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many votes submitted. Please try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+      }
+    );
+  }
   const { token } = await context.params;
   if (!token || token.length < 8) {
     return NextResponse.json({ error: "Invalid poll link." }, { status: 400 });

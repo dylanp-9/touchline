@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
+  clearSessionCookie,
   createSessionCookie,
   hashPassword,
   normalizeEmail,
@@ -257,4 +258,101 @@ export async function updateOwnAccountAction(
   });
 
   return { success: "Password updated!" };
+}
+
+export async function deleteOwnAccountAction(
+  _prevState: { error?: string } | null,
+  formData: FormData
+): Promise<{ error?: string }> {
+  const user = await requireUser("/account");
+  const currentPassword = String(formData.get("currentPassword") ?? "");
+  const confirmText = String(formData.get("confirmText") ?? "").trim();
+
+  if (!currentPassword) {
+    return { error: "Please enter your current password to confirm deletion." };
+  }
+
+  if (confirmText !== "DELETE") {
+    return { error: 'Please type "DELETE" in all caps to confirm.' };
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { id: true, passwordHash: true },
+  });
+
+  if (!dbUser || !(await verifyPassword(currentPassword, dbUser.passwordHash))) {
+    return { error: "Current password is incorrect." };
+  }
+
+  const ownedClubs = await prisma.club.findMany({
+    where: { ownerId: user.id },
+    select: {
+      id: true,
+      name: true,
+      teams: {
+        select: {
+          id: true,
+          name: true,
+          squad: {
+            where: {
+              isActive: true,
+              userId: { not: null },
+              NOT: { userId: user.id },
+            },
+            select: { id: true },
+          },
+        },
+      },
+    },
+  });
+
+  const blockingTeams: string[] = [];
+  for (const club of ownedClubs) {
+    for (const team of club.teams) {
+      if (team.squad.length > 0) {
+        blockingTeams.push(team.name);
+      }
+    }
+  }
+
+  if (blockingTeams.length > 0) {
+    return {
+      error: `You still own teams with other active members (${blockingTeams.join(
+        ", "
+      )}). Please delete those teams or remove other members first before deleting your account.`,
+    };
+  }
+
+  const soloClubIds = ownedClubs.map((c) => c.id);
+
+  await prisma.$transaction(async (tx) => {
+    if (soloClubIds.length > 0) {
+      await tx.club.deleteMany({
+        where: {
+          id: { in: soloClubIds },
+          ownerId: user.id,
+        },
+      });
+    }
+
+    await tx.squadMember.updateMany({
+      where: { userId: user.id },
+      data: {
+        userId: null,
+        claimStatus: "UNCLAIMED",
+      },
+    });
+
+    await tx.clubMembership.deleteMany({
+      where: { userId: user.id },
+    });
+
+    await tx.user.delete({
+      where: { id: user.id },
+    });
+  });
+
+  await clearSessionCookie();
+  redirect("/login?deleted=1");
 }

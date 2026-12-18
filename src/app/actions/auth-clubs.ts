@@ -387,6 +387,17 @@ export async function updateTeamBrandingAction(
     formData.get("matchFeeMode") ?? "FLAT_MATCH_FEE"
   ) as MatchFeeMode;
 
+  const rawCutoff = String(formData.get("defaultRsvpCutoffHours") ?? "").trim();
+  const ALLOWED_CUTOFFS = new Set([12, 24, 48, 72]);
+  let defaultRsvpCutoffHours: number | null = null;
+  if (rawCutoff !== "" && rawCutoff !== "none") {
+    const parsedCutoff = Number.parseInt(rawCutoff, 10);
+    if (!ALLOWED_CUTOFFS.has(parsedCutoff)) {
+      return { error: "Invalid RSVP cutoff window selected." };
+    }
+    defaultRsvpCutoffHours = parsedCutoff;
+  }
+
   let starterFeePence = 500;
   let subPlayedFeePence = 500;
   let defaultPitchCostPence = 6800;
@@ -445,6 +456,7 @@ export async function updateTeamBrandingAction(
       starterFeePence,
       subPlayedFeePence,
       defaultPitchCostPence,
+      defaultRsvpCutoffHours,
     },
   });
 
@@ -483,4 +495,51 @@ export async function updateTeamBrandingAction(
   return {
     success: "Team badge, kit colours, and settings updated!",
   };
+}
+
+export async function deleteTeamAction(
+  _prevState: { error?: string } | null,
+  formData: FormData
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const teamId = String(formData.get("teamId") ?? "").trim();
+  const confirmTeamName = String(formData.get("confirmTeamName") ?? "").trim();
+
+  if (!teamId) {
+    return { error: "Missing team identifier." };
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: {
+      id: true,
+      name: true,
+      club: {
+        select: {
+          ownerId: true,
+        },
+      },
+    },
+  });
+
+  if (!team) {
+    return { error: "Team not found." };
+  }
+
+  if (team.club.ownerId !== user.id) {
+    return { error: "Only the club owner can permanently delete a team." };
+  }
+
+  if (confirmTeamName !== team.name) {
+    return {
+      error: `Please type "${team.name}" exactly to confirm team deletion.`,
+    };
+  }
+
+  await prisma.team.delete({
+    where: { id: team.id },
+  });
+
+  revalidatePath("/dashboard");
+  redirect("/dashboard");
 }

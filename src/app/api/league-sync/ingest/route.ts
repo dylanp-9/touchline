@@ -9,6 +9,9 @@ import {
   type ParsedStandingRow,
 } from "@/lib/league-sync";
 import { persistLeagueSyncBundle } from "@/lib/league-ingest-service";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +25,25 @@ export async function OPTIONS() {
 
 export async function POST(req: Request) {
   try {
+    const ipLimit = checkRateLimit({
+      namespace: "league-sync-ingest-ip",
+      identifier: getClientIp(req),
+      limit: 30,
+      windowMs: FIFTEEN_MINUTES_MS,
+    });
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many sync requests. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            ...CORS_HEADERS,
+            "Retry-After": String(ipLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     const authHeader = req.headers.get("authorization") ?? "";
     const bearerKey = authHeader.toLowerCase().startsWith("bearer ")
@@ -33,6 +55,25 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "Missing or invalid League Sync API Key (lsync_...)." },
         { status: 401, headers: CORS_HEADERS }
+      );
+    }
+
+    const keyLimit = checkRateLimit({
+      namespace: "league-sync-ingest-key",
+      identifier: apiKey,
+      limit: 30,
+      windowMs: FIFTEEN_MINUTES_MS,
+    });
+    if (!keyLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many sync requests for this API key. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            ...CORS_HEADERS,
+            "Retry-After": String(keyLimit.retryAfterSeconds),
+          },
+        }
       );
     }
 

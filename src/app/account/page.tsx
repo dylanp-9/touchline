@@ -11,16 +11,19 @@ export default async function AccountPage() {
 
   return (
     <AppShell user={user} teams={navTeams}>
-      <div className="mx-auto mb-4 max-w-xl">
+      <div className="mx-auto mb-6 max-w-xl">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 transition hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Dashboard
         </Link>
-        <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-3xl">
-          Account, Nickname &amp; Password
+        <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+          Account Settings
+        </p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+          Profile, Security &amp; Privacy
         </h1>
       </div>
 

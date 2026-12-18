@@ -17,6 +17,9 @@ export default async function TeamSettingsPage({
   const team = await prisma.team.findUnique({
     where: { slug: teamSlug },
     include: {
+      club: {
+        select: { ownerId: true },
+      },
       fineTariffs: {
         where: { isNoShowDefault: true },
         take: 1,
@@ -52,6 +55,7 @@ export default async function TeamSettingsPage({
           noShowFinePence: team.fineTariffs[0]?.amountPence ?? 0,
         }}
         canManage={access.isManager}
+        isClubOwner={team.club.ownerId === user.id}
       />
     </AppShell>
   );

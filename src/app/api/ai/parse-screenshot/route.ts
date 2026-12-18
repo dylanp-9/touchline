@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { getUserTeamAccess } from "@/lib/permissions";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export type ScreenshotImportMode = "league_table" | "fixtures" | "results";
 
@@ -271,6 +272,45 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Authentication required. Please sign in and try again." },
       { status: 401 }
+    );
+  }
+
+  const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+  const userRateLimit = checkRateLimit({
+    namespace: "ai-parse-screenshot-user",
+    identifier: user.id,
+    limit: 12,
+    windowMs: FIFTEEN_MINUTES_MS,
+  });
+  if (!userRateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many screenshot import requests. Please wait a few minutes and try again.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(userRateLimit.retryAfterSeconds) },
+      }
+    );
+  }
+
+  const ipRateLimit = checkRateLimit({
+    namespace: "ai-parse-screenshot-ip",
+    identifier: getClientIp(req),
+    limit: 20,
+    windowMs: FIFTEEN_MINUTES_MS,
+  });
+  if (!ipRateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many screenshot import requests from this network. Please try again later.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipRateLimit.retryAfterSeconds) },
+      }
     );
   }
 
