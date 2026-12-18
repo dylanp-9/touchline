@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { MATCH_FORMATS } from "@/lib/formats";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import type { NavTeamSummary } from "@/components/AppShell";
@@ -55,55 +55,40 @@ export function TeamSwitcherDropdown({
 
   if (teams.length === 0) return null;
 
-  const currentTeam =
-    teams.find((t) => t.slug === activeTeamSlug) ?? teams[0];
-  const currentFmt = MATCH_FORMATS[currentTeam.format];
+  const activeTeam = teams.find((t) => t.slug === activeTeamSlug) ?? null;
   const isSingleTeam = teams.length === 1;
 
-  // Adaptive 1-Team Mode: hide chevron and disable switcher dropdown
-  if (isSingleTeam) {
-    const isAlreadyOnTeam = activeTeamSlug === currentTeam.slug;
+  // Adaptive 1-Team Mode: when actively inside the only team, hide chevron and disable switcher dropdown
+  if (isSingleTeam && activeTeam) {
+    const currentFmt = MATCH_FORMATS[activeTeam.format];
     const pillClasses =
       "inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-white/[0.08] bg-[#111114] py-1.5 pl-2 pr-2.5 text-xs font-semibold text-white";
 
-    const content = (
-      <>
-        <TeamCrestBadge
-          teamName={currentTeam.name}
-          badgeDataUrl={currentTeam.badgeDataUrl}
-          primaryHex={currentTeam.primaryKitHex}
-          secondaryHex={currentTeam.secondaryKitHex}
-          kitPattern={currentTeam.kitPattern}
-          size="xs"
-        />
-        <span className="truncate">{currentTeam.name}</span>
-        <span className="shrink-0 rounded-sm bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-black">
-          {currentFmt.shortBadge}
-        </span>
-      </>
-    );
-
     return (
       <div className="min-w-0 border-l border-white/[0.08] pl-2 sm:pl-3">
-        {isAlreadyOnTeam ? (
-          <div
-            title={`${currentTeam.name} (${currentFmt.shortBadge})`}
-            className={pillClasses}
-          >
-            {content}
-          </div>
-        ) : (
-          <Link
-            href={`/teams/${currentTeam.slug}`}
-            title={`${currentTeam.name} (${currentFmt.shortBadge})`}
-            className={`${pillClasses} press transition hover:border-white/[0.18]`}
-          >
-            {content}
-          </Link>
-        )}
+        <div
+          title={`${activeTeam.name} (${currentFmt.shortBadge})`}
+          className={pillClasses}
+        >
+          <TeamCrestBadge
+            teamName={activeTeam.name}
+            badgeDataUrl={activeTeam.badgeDataUrl}
+            primaryHex={activeTeam.primaryKitHex}
+            secondaryHex={activeTeam.secondaryKitHex}
+            kitPattern={activeTeam.kitPattern}
+            size="xs"
+          />
+          <span className="truncate">{activeTeam.name}</span>
+          <span className="shrink-0 rounded-sm bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-black">
+            {currentFmt.shortBadge}
+          </span>
+        </div>
       </div>
     );
   }
+
+  const activeFmt = activeTeam ? MATCH_FORMATS[activeTeam.format] : null;
+  const isOnDashboard = !activeTeam && pathname === "/dashboard";
 
   return (
     <div
@@ -115,25 +100,38 @@ export function TeamSwitcherDropdown({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Switch team, current team ${currentTeam.name}`}
+        aria-label={
+          activeTeam
+            ? `Switch team, current team ${activeTeam.name}`
+            : "Switch team, currently in Club Hub"
+        }
         className={`press inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border bg-[#111114] py-1.5 pl-2 pr-2.5 text-xs font-semibold text-white transition ${
           open
             ? "border-white/[0.22]"
             : "border-white/[0.08] hover:border-white/[0.18]"
         }`}
       >
-        <TeamCrestBadge
-          teamName={currentTeam.name}
-          badgeDataUrl={currentTeam.badgeDataUrl}
-          primaryHex={currentTeam.primaryKitHex}
-          secondaryHex={currentTeam.secondaryKitHex}
-          kitPattern={currentTeam.kitPattern}
-          size="xs"
-        />
-        <span className="truncate">{currentTeam.name}</span>
-        <span className="shrink-0 rounded-sm bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-black">
-          {currentFmt.shortBadge}
-        </span>
+        {activeTeam && activeFmt ? (
+          <>
+            <TeamCrestBadge
+              teamName={activeTeam.name}
+              badgeDataUrl={activeTeam.badgeDataUrl}
+              primaryHex={activeTeam.primaryKitHex}
+              secondaryHex={activeTeam.secondaryKitHex}
+              kitPattern={activeTeam.kitPattern}
+              size="xs"
+            />
+            <span className="truncate">{activeTeam.name}</span>
+            <span className="shrink-0 rounded-sm bg-white px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-black">
+              {activeFmt.shortBadge}
+            </span>
+          </>
+        ) : (
+          <>
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+            <span className="truncate">Club Hub</span>
+          </>
+        )}
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
             open ? "rotate-180 text-white" : ""
@@ -195,6 +193,27 @@ export function TeamSwitcherDropdown({
               );
             })}
           </div>
+
+          {teams.length > 1 && (
+            <div className="mt-1.5 border-t border-white/[0.08] pt-1.5">
+              <Link
+                href="/dashboard?hub=1"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className={`press flex items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-xs font-semibold transition ${
+                  isOnDashboard
+                    ? "bg-white/[0.08] text-white"
+                    : "text-zinc-300 hover:bg-white/[0.05] hover:text-white"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  <span>Club Hub (All Teams)</span>
+                </div>
+                {isOnDashboard && <Check className="h-3.5 w-3.5 text-white" />}
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </div>

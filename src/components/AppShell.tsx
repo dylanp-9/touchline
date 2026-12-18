@@ -15,6 +15,8 @@ import { logoutAction } from "@/app/actions/auth-clubs";
 import { buildTeamThemeStyle } from "@/lib/theme";
 import { TeamSwitcherDropdown } from "@/components/TeamSwitcherDropdown";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { MobileTopMenu } from "@/components/MobileTopMenu";
+import { IosInstallBanner } from "@/components/IosInstallBanner";
 import type { KitPattern, MatchFormat } from "@prisma/client";
 
 export interface NavTeamSummary {
@@ -77,7 +79,7 @@ export function AppShell({
       className="min-h-screen overflow-x-clip bg-[#050507] text-zinc-100"
     >
       {/* Slim top bar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#050507]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#050507]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Link
@@ -130,6 +132,10 @@ export function AppShell({
               </button>
             </form>
           </div>
+
+          {!activeTeam && (
+            <MobileTopMenu userName={user.name} logoutAction={logoutAction} />
+          )}
         </div>
 
         {/* Desktop team nav */}
@@ -159,6 +165,8 @@ export function AppShell({
           </nav>
         )}
       </header>
+
+      <IosInstallBanner />
 
       <main
         className={`mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 ${

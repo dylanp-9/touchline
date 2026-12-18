@@ -47,6 +47,16 @@ export function MobileBottomNav({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen]);
 
+  // Lock body scroll while More menu drawer is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   const navItems = [
     { key: "overview", href: base, label: "Home", icon: Home },
     { key: "league", href: `${base}/league`, label: "Table", icon: Trophy },

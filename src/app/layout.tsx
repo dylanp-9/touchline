@@ -62,7 +62,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} ${barlow.variable}`}>
-      <body className="min-h-screen bg-ink-950 font-sans text-slate-100">
+      <body className="min-h-screen bg-[#050507] font-sans text-zinc-100">
         {children}
       </body>
     </html>

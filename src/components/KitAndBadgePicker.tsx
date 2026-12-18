@@ -8,6 +8,7 @@ import {
   Sliders,
   Palette,
   Image as ImageIcon,
+  ChevronDown,
 } from "lucide-react";
 import { buildTeamThemeStyle } from "@/lib/theme";
 import {
@@ -97,18 +98,27 @@ async function resizeImageFileToDataUrl(file: File): Promise<string> {
   });
 }
 
+export interface KitAndBadgeValues {
+  primaryKitHex: string;
+  secondaryKitHex: string;
+  kitPattern: KitPattern;
+  badgeDataUrl: string;
+}
+
 export function KitAndBadgePicker({
   teamNamePreview = "FC",
   defaultPrimaryHex = "#059669",
   defaultSecondaryHex = "#ffffff",
   defaultKitPattern = "SOLID",
   defaultBadgeDataUrl = null,
+  onValuesChange,
 }: {
   teamNamePreview?: string;
   defaultPrimaryHex?: string;
   defaultSecondaryHex?: string;
   defaultKitPattern?: KitPattern;
   defaultBadgeDataUrl?: string | null;
+  onValuesChange?: (values: KitAndBadgeValues) => void;
 }) {
   const [primaryHex, setPrimaryHex] = useState(defaultPrimaryHex);
   const [secondaryHex, setSecondaryHex] = useState(defaultSecondaryHex);
@@ -119,7 +129,7 @@ export function KitAndBadgePicker({
   const [activeSlot, setActiveSlot] = useState<"primary" | "secondary">(
     "primary"
   );
-  const [showCustomSliders, setShowCustomSliders] = useState(false);
+  const [showCustomControls, setShowCustomControls] = useState(false);
   const [hue, setHue] = useState(158);
   const [sat, setSat] = useState(85);
   const [light, setLight] = useState(38);
@@ -192,18 +202,38 @@ export function KitAndBadgePicker({
     ? secondaryHex
     : "#ffffff";
 
+  useEffect(() => {
+    onValuesChange?.({
+      primaryKitHex: normalizedPrimary,
+      secondaryKitHex: normalizedSecondary,
+      kitPattern,
+      badgeDataUrl,
+    });
+  }, [
+    normalizedPrimary,
+    normalizedSecondary,
+    kitPattern,
+    badgeDataUrl,
+    onValuesChange,
+  ]);
+
   // Live-sync the surrounding app shell theme variables as the user tries colours!
   useEffect(() => {
-    const shell = document.querySelector(".team-stadium-glow") as HTMLElement | null;
+    const shell = document.querySelector(
+      ".team-stadium-glow"
+    ) as HTMLElement | null;
     if (!shell) return;
-    const vars = buildTeamThemeStyle(normalizedPrimary, normalizedSecondary) as Record<string, string>;
+    const vars = buildTeamThemeStyle(
+      normalizedPrimary,
+      normalizedSecondary
+    ) as Record<string, string>;
     for (const [k, v] of Object.entries(vars)) {
       shell.style.setProperty(k, v);
     }
   }, [normalizedPrimary, normalizedSecondary]);
 
   return (
-    <div className="space-y-5 rounded-lg border border-slate-800 bg-slate-950/70 p-4 sm:p-5">
+    <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#050507]/70 p-4 sm:p-5">
       {/* Hidden form fields submitted to Server Actions */}
       <input type="hidden" name="primaryKitHex" value={normalizedPrimary} />
       <input type="hidden" name="secondaryKitHex" value={normalizedSecondary} />
@@ -211,7 +241,7 @@ export function KitAndBadgePicker({
       <input type="hidden" name="badgeDataUrl" value={badgeDataUrl} />
 
       {/* Live Preview Stage: Uploaded/Generated Crest + Vector Kit Jersey */}
-      <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900/90 to-slate-950 p-4 sm:flex-row">
+      <div className="flex flex-col items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#111114] p-4 sm:flex-row">
         <div className="flex items-center gap-5">
           <div className="flex flex-col items-center gap-1">
             <TeamCrestBadge
@@ -222,12 +252,12 @@ export function KitAndBadgePicker({
               kitPattern={kitPattern}
               size="lg"
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               {badgeDataUrl ? "Custom Crest" : "Auto Crest"}
             </span>
           </div>
 
-          <div className="h-12 w-px bg-slate-800" />
+          <div className="h-12 w-px bg-white/[0.08]" />
 
           <div className="flex items-center gap-2">
             <div className="flex flex-col items-center gap-1">
@@ -238,7 +268,7 @@ export function KitAndBadgePicker({
                 kitPattern={kitPattern}
                 size="lg"
               />
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                 Outfield Kit
               </span>
             </div>
@@ -247,7 +277,7 @@ export function KitAndBadgePicker({
 
         {/* Kit Pattern Switcher */}
         <div className="w-full sm:w-auto">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             Shirt Pattern
           </div>
           <div className="grid grid-cols-4 gap-1.5">
@@ -256,10 +286,10 @@ export function KitAndBadgePicker({
                 key={pat.code}
                 type="button"
                 onClick={() => setKitPattern(pat.code)}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
                   kitPattern === pat.code
-                    ? "bg-emerald-600 text-white"
-                    : "border border-white/[0.08] bg-[#111114] text-slate-300 hover:border-slate-700"
+                    ? "bg-white text-black"
+                    : "border border-white/[0.08] bg-[#050507] text-zinc-300 hover:border-white/[0.2] hover:text-white"
                 }`}
               >
                 {pat.label}
@@ -270,15 +300,15 @@ export function KitAndBadgePicker({
       </div>
 
       {/* Club / Team Badge Upload Zone */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#111114]/60 p-4">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
-            <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
             <div>
               <div className="text-xs font-bold text-white">
                 Club / Team Badge (Optional)
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-zinc-400">
                 Upload a transparent PNG, SVG, JPG, or WebP crest — used on your
                 team hub and WhatsApp matchday lineup graphics.
               </p>
@@ -296,7 +326,7 @@ export function KitAndBadgePicker({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200"
             >
               <Upload className="h-3.5 w-3.5" />
               {badgeDataUrl ? "Change Badge" : "Upload Badge"}
@@ -309,7 +339,7 @@ export function KitAndBadgePicker({
                   setBadgeDataUrl("");
                   if (fileInputRef.current) fileInputRef.current.value = "";
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-slate-700"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#050507] px-3 py-2 text-xs font-semibold text-rose-400 transition hover:border-white/[0.24]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove
@@ -330,10 +360,10 @@ export function KitAndBadgePicker({
             processBadgeFile(e.dataTransfer.files?.[0]);
           }}
           onClick={() => fileInputRef.current?.click()}
-          className={`mt-3 flex cursor-pointer items-center justify-center rounded-xl border border-dashed px-4 py-3 text-center text-xs transition ${
+          className={`mt-3 flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-4 py-3 text-center text-xs transition ${
             isDragging
-              ? "border-emerald-400 bg-emerald-500/10 text-emerald-200"
-              : "border-slate-700/80 bg-slate-950/50 text-slate-400 hover:border-slate-600 hover:text-slate-200"
+              ? "border-white/50 bg-white/[0.06] text-white"
+              : "border-white/[0.12] bg-[#050507]/70 text-zinc-400 hover:border-white/[0.24] hover:text-zinc-200"
           }`}
         >
           {badgeDataUrl
@@ -346,11 +376,11 @@ export function KitAndBadgePicker({
         )}
       </div>
 
-      {/* In-App Kit Colour Studio (No native OS dialog needed!) */}
-      <div className="space-y-3.5 rounded-xl border border-white/[0.08] bg-[#111114]/60 p-4">
+      {/* In-App Kit Colour Studio */}
+      <div className="space-y-3.5 rounded-lg border border-white/[0.08] bg-[#111114] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Palette className="h-4 w-4 text-emerald-400" />
+            <Palette className="h-4 w-4 text-zinc-400" />
             <span className="text-xs font-bold text-white">
               Kit Colour Picker
             </span>
@@ -360,23 +390,29 @@ export function KitAndBadgePicker({
             <button
               type="button"
               onClick={handleSwapColors}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-[#050507] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-white/[0.22] hover:text-white"
             >
               <ArrowLeftRight className="h-3 w-3" />
-              Swap Primary & Trim
+              Swap Primary &amp; Trim
             </button>
 
             <button
               type="button"
-              onClick={() => setShowCustomSliders((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                showCustomSliders
-                  ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+              onClick={() => setShowCustomControls((v) => !v)}
+              aria-expanded={showCustomControls}
+              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                showCustomControls
+                  ? "border-white/40 bg-white/[0.08] text-white"
+                  : "border-white/[0.1] bg-[#050507] text-zinc-300 hover:border-white/[0.22] hover:text-white"
               }`}
             >
               <Sliders className="h-3 w-3" />
-              Custom Spectrum
+              Custom &amp; Hex
+              <ChevronDown
+                className={`h-3 w-3 transition-transform ${
+                  showCustomControls ? "rotate-180" : ""
+                }`}
+              />
             </button>
           </div>
         </div>
@@ -386,21 +422,21 @@ export function KitAndBadgePicker({
           <button
             type="button"
             onClick={() => setActiveSlot("primary")}
-            className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+            className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition ${
               activeSlot === "primary"
-                ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500"
-                : "border-slate-800 bg-slate-950/80 hover:border-slate-700"
+                ? "border-white/40 bg-white/[0.06]"
+                : "border-white/[0.08] bg-[#050507] hover:border-white/[0.18]"
             }`}
           >
             <span
-              className="h-7 w-7 shrink-0 rounded-lg ring-2 ring-white/25"
+              className="h-7 w-7 shrink-0 rounded-md ring-1 ring-white/25"
               style={{ backgroundColor: normalizedPrimary }}
             />
             <div className="min-w-0">
               <div className="text-xs font-bold text-white">
                 1. Primary Shirt
               </div>
-              <div className="font-mono text-[11px] uppercase text-slate-400">
+              <div className="font-mono text-[11px] uppercase text-zinc-400">
                 {normalizedPrimary}
               </div>
             </div>
@@ -409,21 +445,21 @@ export function KitAndBadgePicker({
           <button
             type="button"
             onClick={() => setActiveSlot("secondary")}
-            className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+            className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition ${
               activeSlot === "secondary"
-                ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500"
-                : "border-slate-800 bg-slate-950/80 hover:border-slate-700"
+                ? "border-white/40 bg-white/[0.06]"
+                : "border-white/[0.08] bg-[#050507] hover:border-white/[0.18]"
             }`}
           >
             <span
-              className="h-7 w-7 shrink-0 rounded-lg ring-2 ring-white/25"
+              className="h-7 w-7 shrink-0 rounded-md ring-1 ring-white/25"
               style={{ backgroundColor: normalizedSecondary }}
             />
             <div className="min-w-0">
               <div className="text-xs font-bold text-white">
                 2. Trim / Stripes / #
               </div>
-              <div className="font-mono text-[11px] uppercase text-slate-400">
+              <div className="font-mono text-[11px] uppercase text-zinc-400">
                 {normalizedSecondary}
               </div>
             </div>
@@ -432,7 +468,7 @@ export function KitAndBadgePicker({
 
         {/* 16 Instant Kit Swatches */}
         <div>
-          <div className="mb-2 text-[11px] text-slate-400">
+          <div className="mb-2 text-[11px] text-zinc-400">
             Tap a colour for{" "}
             <strong className="text-white">
               {activeSlot === "primary"
@@ -452,9 +488,9 @@ export function KitAndBadgePicker({
                   title={sw.name}
                   aria-label={`Select ${sw.name}`}
                   onClick={() => applyColor(sw.hex)}
-                  className={`h-8 w-full rounded-lg transition hover:scale-105 ${
+                  className={`h-8 w-full rounded-md transition hover:scale-105 ${
                     isSelected
-                      ? "ring-2 ring-emerald-400 ring-offset-2 ring-offset-slate-950"
+                      ? "ring-2 ring-white ring-offset-2 ring-offset-[#111114]"
                       : "ring-1 ring-white/20"
                   }`}
                   style={{ backgroundColor: sw.hex }}
@@ -464,13 +500,13 @@ export function KitAndBadgePicker({
           </div>
         </div>
 
-        {/* Custom Spectrum Sliders + Exact Hex Input */}
-        {showCustomSliders && (
-          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+        {/* Collapsible Custom Spectrum Sliders + Exact Hex Code */}
+        {showCustomControls && (
+          <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#050507] p-3.5">
             <div>
-              <div className="flex justify-between text-[11px] text-slate-400">
+              <div className="flex justify-between text-[11px] text-zinc-400">
                 <span>Hue Spectrum</span>
-                <span>{hue}°</span>
+                <span className="tabular-nums">{hue}°</span>
               </div>
               <input
                 type="range"
@@ -480,7 +516,7 @@ export function KitAndBadgePicker({
                 onChange={(e) =>
                   handleSliderChange(Number(e.target.value), sat, light)
                 }
-                className="mt-1 h-2.5 w-full cursor-pointer appearance-none rounded-lg"
+                className="mt-1 h-2.5 w-full cursor-pointer appearance-none rounded-md"
                 style={{
                   background:
                     "linear-gradient(to right, #ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444)",
@@ -490,9 +526,9 @@ export function KitAndBadgePicker({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <div className="flex justify-between text-[11px] text-slate-400">
+                <div className="flex justify-between text-[11px] text-zinc-400">
                   <span>Richness (Saturation)</span>
-                  <span>{sat}%</span>
+                  <span className="tabular-nums">{sat}%</span>
                 </div>
                 <input
                   type="range"
@@ -502,14 +538,14 @@ export function KitAndBadgePicker({
                   onChange={(e) =>
                     handleSliderChange(hue, Number(e.target.value), light)
                   }
-                  className="mt-1 h-2 w-full cursor-pointer accent-emerald-500"
+                  className="mt-1 h-2 w-full cursor-pointer accent-white"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-[11px] text-slate-400">
+                <div className="flex justify-between text-[11px] text-zinc-400">
                   <span>Brightness</span>
-                  <span>{light}%</span>
+                  <span className="tabular-nums">{light}%</span>
                 </div>
                 <input
                   type="range"
@@ -519,25 +555,25 @@ export function KitAndBadgePicker({
                   onChange={(e) =>
                     handleSliderChange(hue, sat, Number(e.target.value))
                   }
-                  className="mt-1 h-2 w-full cursor-pointer accent-emerald-500"
+                  className="mt-1 h-2 w-full cursor-pointer accent-white"
                 />
               </div>
             </div>
+
+            <div className="flex items-center gap-2 border-t border-white/[0.08] pt-3">
+              <span className="text-[11px] font-medium text-zinc-400">
+                Exact Hex Code:
+              </span>
+              <input
+                type="text"
+                value={currentHex}
+                onChange={(e) => handleHexInput(e.target.value)}
+                maxLength={7}
+                className="w-28 rounded-md border border-white/[0.1] bg-[#111114] px-2.5 py-1 font-mono text-xs uppercase text-white focus:border-white/30 focus:outline-none"
+              />
+            </div>
           </div>
         )}
-
-        <div className="flex items-center gap-2 pt-1">
-          <span className="text-[11px] font-medium text-slate-400">
-            Exact Hex Code:
-          </span>
-          <input
-            type="text"
-            value={currentHex}
-            onChange={(e) => handleHexInput(e.target.value)}
-            maxLength={7}
-            className="w-28 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-xs uppercase text-white focus:border-emerald-500 focus:outline-none"
-          />
-        </div>
       </div>
     </div>
   );
