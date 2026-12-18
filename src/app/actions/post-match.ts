@@ -1021,6 +1021,82 @@ export async function adjustPlayerStatsAction(payload: {
     return { error: "No stat adjustments to apply." };
   }
 
+  const [existingOffset, loggedApps, motmWinnerFixtures] = await Promise.all([
+    prisma.seasonStatOffset.findUnique({
+      where: {
+        seasonId_squadMemberId: {
+          seasonId: resolvedSeasonId,
+          squadMemberId: member.id,
+        },
+      },
+    }),
+    prisma.appearanceStat.findMany({
+      where: {
+        squadMemberId: member.id,
+        appearanceType: { in: ["STARTER", "SUB_PLAYED"] },
+        fixture: {
+          status: "COMPLETED",
+          competition: { seasonId: resolvedSeasonId },
+        },
+      },
+      select: {
+        fixtureId: true,
+        minutesPlayed: true,
+        goals: true,
+        assists: true,
+        cleanSheet: true,
+        isMotm: true,
+        yellowCards: true,
+        redCards: true,
+        sinBins: true,
+      },
+    }),
+    prisma.fixture.findMany({
+      where: {
+        status: "COMPLETED",
+        motmWinnerMemberId: member.id,
+        competition: { seasonId: resolvedSeasonId },
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  let loggedAppsCount = 0;
+  let loggedGoals = 0;
+  let loggedAssists = 0;
+  let loggedCs = 0;
+  let loggedYellow = 0;
+  let loggedRed = 0;
+  let loggedSinBin = 0;
+  let loggedMins = 0;
+  const motmFixtureIds = new Set<string>(motmWinnerFixtures.map((f) => f.id));
+
+  for (const a of loggedApps) {
+    loggedAppsCount += 1;
+    loggedGoals += a.goals;
+    loggedAssists += a.assists;
+    if (a.cleanSheet) loggedCs += 1;
+    if (a.isMotm) motmFixtureIds.add(a.fixtureId);
+    loggedYellow += a.yellowCards;
+    loggedRed += a.redCards;
+    loggedSinBin += a.sinBins;
+    loggedMins += a.minutesPlayed;
+  }
+  const loggedMotm = motmFixtureIds.size;
+
+  const clampOffset = (logged: number, currentOffset: number, delta: number) =>
+    Math.max(-logged, currentOffset + delta);
+
+  const nextApps = clampOffset(loggedAppsCount, existingOffset?.appearances ?? 0, dApps);
+  const nextGoals = clampOffset(loggedGoals, existingOffset?.goals ?? 0, dGoals);
+  const nextAssists = clampOffset(loggedAssists, existingOffset?.assists ?? 0, dAssists);
+  const nextCs = clampOffset(loggedCs, existingOffset?.cleanSheets ?? 0, dCs);
+  const nextMotm = clampOffset(loggedMotm, existingOffset?.motm ?? 0, dMotm);
+  const nextYellow = clampOffset(loggedYellow, existingOffset?.yellowCards ?? 0, dYellow);
+  const nextRed = clampOffset(loggedRed, existingOffset?.redCards ?? 0, dRed);
+  const nextSinBin = clampOffset(loggedSinBin, existingOffset?.sinBins ?? 0, dSinBin);
+  const nextMins = clampOffset(loggedMins, existingOffset?.minutes ?? 0, dMins);
+
   await prisma.seasonStatOffset.upsert({
     where: {
       seasonId_squadMemberId: {
@@ -1029,28 +1105,28 @@ export async function adjustPlayerStatsAction(payload: {
       },
     },
     update: {
-      ...(dApps !== 0 ? { appearances: { increment: dApps } } : {}),
-      ...(dGoals !== 0 ? { goals: { increment: dGoals } } : {}),
-      ...(dAssists !== 0 ? { assists: { increment: dAssists } } : {}),
-      ...(dCs !== 0 ? { cleanSheets: { increment: dCs } } : {}),
-      ...(dMotm !== 0 ? { motm: { increment: dMotm } } : {}),
-      ...(dYellow !== 0 ? { yellowCards: { increment: dYellow } } : {}),
-      ...(dRed !== 0 ? { redCards: { increment: dRed } } : {}),
-      ...(dSinBin !== 0 ? { sinBins: { increment: dSinBin } } : {}),
-      ...(dMins !== 0 ? { minutes: { increment: dMins } } : {}),
+      ...(dApps !== 0 ? { appearances: nextApps } : {}),
+      ...(dGoals !== 0 ? { goals: nextGoals } : {}),
+      ...(dAssists !== 0 ? { assists: nextAssists } : {}),
+      ...(dCs !== 0 ? { cleanSheets: nextCs } : {}),
+      ...(dMotm !== 0 ? { motm: nextMotm } : {}),
+      ...(dYellow !== 0 ? { yellowCards: nextYellow } : {}),
+      ...(dRed !== 0 ? { redCards: nextRed } : {}),
+      ...(dSinBin !== 0 ? { sinBins: nextSinBin } : {}),
+      ...(dMins !== 0 ? { minutes: nextMins } : {}),
     },
     create: {
       seasonId: resolvedSeasonId,
       squadMemberId: member.id,
-      appearances: dApps,
-      goals: dGoals,
-      assists: dAssists,
-      cleanSheets: dCs,
-      motm: dMotm,
-      yellowCards: dYellow,
-      redCards: dRed,
-      sinBins: dSinBin,
-      minutes: dMins,
+      appearances: nextApps,
+      goals: nextGoals,
+      assists: nextAssists,
+      cleanSheets: nextCs,
+      motm: nextMotm,
+      yellowCards: nextYellow,
+      redCards: nextRed,
+      sinBins: nextSinBin,
+      minutes: nextMins,
     },
   });
 

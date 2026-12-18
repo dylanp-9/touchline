@@ -9,7 +9,6 @@ import {
   Shield,
   Gavel,
   Filter,
-  ArrowUpDown,
   Plus,
   X,
   Check,
@@ -46,6 +45,7 @@ export interface StatsFixtureRecord {
   kickoffIso: string;
   teamGoals: number;
   opponentGoals: number;
+  motmWinnerMemberId: string | null;
 }
 
 export interface StatsAppearanceRecord {
@@ -95,7 +95,17 @@ export interface StatsSeasonOffsetRecord {
   minutes: number;
 }
 
-type SortKey = "goals" | "assists" | "ga" | "apps" | "motm" | "cs" | "fines";
+type SortKey =
+  | "name"
+  | "apps"
+  | "goals"
+  | "assists"
+  | "ga"
+  | "cs"
+  | "motm"
+  | "minutes"
+  | "cards"
+  | "fines";
 
 export function StatsHubClient({
   teamId,
@@ -142,10 +152,13 @@ export function StatsHubClient({
     goalsAgainst: number;
     goalDiff: number;
     form: string | null;
+    hasGfGa: boolean;
   } | null;
 }) {
   const isSmallSided =
-    teamFormat === "FIVE_A_SIDE" || teamFormat === "SEVEN_A_SIDE";
+    teamFormat === "FIVE_A_SIDE" ||
+    teamFormat === "SIX_A_SIDE" ||
+    teamFormat === "SEVEN_A_SIDE";
   const defaultSeason = defaultSeasonId ?? "ALL_TIME";
 
   const [seasonFilter, setSeasonFilter] = useState<string>(defaultSeason);
@@ -155,8 +168,43 @@ export function StatsHubClient({
   );
   const [slotFilter, setSlotFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<SortKey>("goals");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  const [kpiSource, setKpiSource] = useState<"logged" | "table">(() => {
+    const initialLogged = fixtures.filter(
+      (f) => defaultSeason === "ALL_TIME" || f.seasonId === defaultSeason
+    ).length;
+    return initialLogged === 0 &&
+      leaguePositionSummary !== null &&
+      leaguePositionSummary.played > 0
+      ? "table"
+      : "logged";
+  });
   const [filterOpen, setFilterOpen] = useState(false);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  const handleSort = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
+    } else {
+      setSortBy(key);
+      setSortDir(key === "name" ? "asc" : "desc");
+    }
+  };
+
+  const renderSortIndicator = (key: SortKey) => {
+    if (sortBy === key) {
+      return (
+        <span className="text-white" aria-hidden="true">
+          {sortDir === "desc" ? "↓" : "↑"}
+        </span>
+      );
+    }
+    return (
+      <span className="text-zinc-600" aria-hidden="true">
+        ↕
+      </span>
+    );
+  };
 
   useEffect(() => {
     if (!filterOpen) return;
@@ -231,11 +279,18 @@ export function StatsHubClient({
     setAdjustOpen(true);
   };
 
-  const stepDelta = (key: keyof StatOffsetDeltas, step: number) => {
-    setDeltas((prev) => ({
-      ...prev,
-      [key]: (prev[key] ?? 0) + step,
-    }));
+  const stepDelta = (
+    key: keyof StatOffsetDeltas,
+    step: number,
+    currentVal: number
+  ) => {
+    setDeltas((prev) => {
+      const next = (prev[key] ?? 0) + step;
+      return {
+        ...prev,
+        [key]: step < 0 ? Math.max(-currentVal, next) : next,
+      };
+    });
   };
 
   const handleSaveAdjust = (e: React.FormEvent) => {
@@ -269,6 +324,18 @@ export function StatsHubClient({
     () => new Set(filteredFixtures.map((f) => f.id)),
     [filteredFixtures]
   );
+
+  const isLeagueScope =
+    (compFilter === "ALL" || compFilter === "LEAGUE") &&
+    (seasonFilter === "ALL_TIME" || seasonFilter === defaultSeasonId);
+  const loggedPlayed = filteredFixtures.length;
+  const canToggleLeagueSource =
+    isLeagueScope &&
+    leaguePositionSummary !== null &&
+    leaguePositionSummary.played > loggedPlayed;
+  const effectiveKpiSource: "logged" | "table" = canToggleLeagueSource
+    ? kpiSource
+    : "logged";
 
   // Team Aggregate Metrics
   const teamStats = useMemo(() => {
@@ -307,17 +374,10 @@ export function StatsHubClient({
       }
     }
 
-    const played = filteredFixtures.length;
-    const canUseLeagueFallback =
-      played === 0 &&
-      (compFilter === "ALL" || compFilter === "LEAGUE") &&
-      (seasonFilter === "ALL_TIME" || seasonFilter === defaultSeasonId) &&
-      leaguePositionSummary !== null &&
-      leaguePositionSummary.played > 0;
-
-    if (canUseLeagueFallback && leaguePositionSummary) {
+    if (effectiveKpiSource === "table" && leaguePositionSummary) {
       const lp = leaguePositionSummary;
-      const lpWinPct = lp.played > 0 ? Math.round((lp.won / lp.played) * 100) : 0;
+      const lpWinPct =
+        lp.played > 0 ? Math.round((lp.won / lp.played) * 100) : 0;
       const lpForm = (lp.form ?? "")
         .toUpperCase()
         .split("")
@@ -342,6 +402,7 @@ export function StatsHubClient({
       };
     }
 
+    const played = filteredFixtures.length;
     const winPct = played > 0 ? Math.round((won / played) * 100) : 0;
 
     return {
@@ -361,7 +422,7 @@ export function StatsHubClient({
       form: form.slice(0, 5),
       source: "fixtures" as const,
     };
-  }, [filteredFixtures, compFilter, seasonFilter, defaultSeasonId, leaguePositionSummary]);
+  }, [filteredFixtures, effectiveKpiSource, leaguePositionSummary]);
 
   // Available exact startingSlots in the filtered dataset
   const availableSlots = useMemo(() => {
@@ -425,20 +486,22 @@ export function StatsHubClient({
       let goals = 0;
       let assists = 0;
       let cs = 0;
-      let motm = 0;
       let yellows = 0;
       let sinBins = 0;
       let reds = 0;
       const slotCounts = new Map<string, number>();
+      const motmFixtureIds = new Set<string>();
+      const myAppFixtureIds = new Set<string>();
 
       for (const a of myApps) {
+        myAppFixtureIds.add(a.fixtureId);
         if (a.appearanceType === "STARTER") starts += 1;
         else if (a.appearanceType === "SUB_PLAYED") subs += 1;
         mins += a.minutesPlayed;
         goals += a.goals;
         assists += a.assists;
         if (a.cleanSheet) cs += 1;
-        if (a.isMotm) motm += 1;
+        if (a.isMotm) motmFixtureIds.add(a.fixtureId);
         yellows += a.yellowCards;
         sinBins += a.sinBins;
         reds += a.redCards;
@@ -449,6 +512,18 @@ export function StatsHubClient({
           );
         }
       }
+
+      for (const f of filteredFixtures) {
+        if (f.motmWinnerMemberId !== p.id) continue;
+        if (
+          (posGroupFilter === "ALL" && slotFilter === "ALL") ||
+          myAppFixtureIds.has(f.id)
+        ) {
+          motmFixtureIds.add(f.id);
+        }
+      }
+
+      let motm = motmFixtureIds.size;
 
       const slotsPlayed = Array.from(slotCounts.entries())
         .sort((a, b) => b[1] - a[1])
@@ -507,17 +582,78 @@ export function StatsHubClient({
         ? agg.filter((r) => r.apps > 0)
         : agg;
 
+    const dir = sortDir === "asc" ? 1 : -1;
     return trimmed.sort((a, b) => {
-      if (sortBy === "goals") return b.goals - a.goals || b.ga - a.ga;
-      if (sortBy === "assists") return b.assists - a.assists || b.ga - a.ga;
-      if (sortBy === "ga") return b.ga - a.ga || b.goals - a.goals;
-      if (sortBy === "apps") return b.apps - a.apps || b.mins - a.mins;
-      if (sortBy === "motm") return b.motm - a.motm || b.ga - a.ga;
-      if (sortBy === "cs") return b.cs - a.cs || b.apps - a.apps;
-      return b.finesPence - a.finesPence;
+      if (sortBy === "name") {
+        return a.displayName.localeCompare(b.displayName) * dir;
+      }
+      if (sortBy === "goals") {
+        return (
+          (a.goals - b.goals) * dir ||
+          b.ga - a.ga ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "assists") {
+        return (
+          (a.assists - b.assists) * dir ||
+          b.ga - a.ga ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "ga") {
+        return (
+          (a.ga - b.ga) * dir ||
+          b.goals - a.goals ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "apps") {
+        return (
+          (a.apps - b.apps) * dir ||
+          b.mins - a.mins ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "minutes") {
+        return (
+          (a.mins - b.mins) * dir ||
+          b.apps - a.apps ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "motm") {
+        return (
+          (a.motm - b.motm) * dir ||
+          b.ga - a.ga ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "cs") {
+        return (
+          (a.cs - b.cs) * dir ||
+          b.apps - a.apps ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      if (sortBy === "cards") {
+        const aTotal = a.yellows + a.sinBins + a.reds;
+        const bTotal = b.yellows + b.sinBins + b.reds;
+        return (
+          (aTotal - bTotal) * dir ||
+          (a.reds - b.reds) * dir ||
+          (a.sinBins - b.sinBins) * dir ||
+          a.displayName.localeCompare(b.displayName)
+        );
+      }
+      return (
+        (a.finesPence - b.finesPence) * dir ||
+        a.displayName.localeCompare(b.displayName)
+      );
     });
   }, [
     appearances,
+    filteredFixtures,
     statOffsets,
     fines,
     squad,
@@ -527,6 +663,82 @@ export function StatsHubClient({
     slotFilter,
     filteredFixtureIds,
     sortBy,
+    sortDir,
+  ]);
+
+  const adjustCurrentTotals = useMemo((): Record<
+    keyof StatOffsetDeltas,
+    number
+  > => {
+    const targetSeasonId =
+      seasonFilter === "ALL_TIME" ? defaultSeasonId : seasonFilter;
+    let apps = 0;
+    let goals = 0;
+    let assists = 0;
+    let cleanSheets = 0;
+    let yellowCards = 0;
+    let redCards = 0;
+    let sinBins = 0;
+    let minutes = 0;
+    const motmFixtureIds = new Set<string>();
+
+    for (const a of appearances) {
+      if (a.squadMemberId !== adjustMemberId) continue;
+      if (a.appearanceType === "NO_SHOW" || a.appearanceType === "UNUSED_SUB") {
+        continue;
+      }
+      if (targetSeasonId && a.seasonId !== targetSeasonId) continue;
+      apps += 1;
+      goals += a.goals;
+      assists += a.assists;
+      if (a.cleanSheet) cleanSheets += 1;
+      if (a.isMotm) motmFixtureIds.add(a.fixtureId);
+      yellowCards += a.yellowCards;
+      redCards += a.redCards;
+      sinBins += a.sinBins;
+      minutes += a.minutesPlayed;
+    }
+
+    for (const f of fixtures) {
+      if (f.motmWinnerMemberId !== adjustMemberId) continue;
+      if (targetSeasonId && f.seasonId !== targetSeasonId) continue;
+      motmFixtureIds.add(f.id);
+    }
+
+    let motm = motmFixtureIds.size;
+
+    for (const o of statOffsets) {
+      if (o.squadMemberId !== adjustMemberId) continue;
+      if (targetSeasonId && o.seasonId !== targetSeasonId) continue;
+      apps += o.appearances;
+      goals += o.goals;
+      assists += o.assists;
+      cleanSheets += o.cleanSheets;
+      motm += o.motm;
+      yellowCards += o.yellowCards;
+      redCards += o.redCards;
+      sinBins += o.sinBins;
+      minutes += o.minutes;
+    }
+
+    return {
+      appearances: Math.max(0, apps),
+      goals: Math.max(0, goals),
+      assists: Math.max(0, assists),
+      cleanSheets: Math.max(0, cleanSheets),
+      motm: Math.max(0, motm),
+      yellowCards: Math.max(0, yellowCards),
+      redCards: Math.max(0, redCards),
+      sinBins: Math.max(0, sinBins),
+      minutes: Math.max(0, minutes),
+    };
+  }, [
+    adjustMemberId,
+    appearances,
+    fixtures,
+    statOffsets,
+    seasonFilter,
+    defaultSeasonId,
   ]);
 
   const totalDiscipline = useMemo(() => {
@@ -543,16 +755,108 @@ export function StatsHubClient({
 
   const topScorer = [...playerRows].sort((a, b) => b.goals - a.goals)[0];
   const topAssister = [...playerRows].sort((a, b) => b.assists - a.assists)[0];
+  const topCleanSheets = [...playerRows].sort((a, b) => b.cs - a.cs)[0];
   const topMotm = [...playerRows].sort((a, b) => b.motm - a.motm)[0];
   const fineKing = [...playerRows].sort(
     (a, b) => b.finesPence - a.finesPence
   )[0];
 
+  const hideGfGa =
+    teamStats.source === "league" &&
+    leaguePositionSummary !== null &&
+    !leaguePositionSummary.hasGfGa;
+
   const onlyGdTracked =
-    teamStats.gf === 0 &&
-    teamStats.ga === 0 &&
-    teamStats.played > 0 &&
-    teamStats.gd !== 0;
+    hideGfGa ||
+    (teamStats.gf === 0 &&
+      teamStats.ga === 0 &&
+      teamStats.played > 0 &&
+      teamStats.gd !== 0);
+
+  const baseAwardCount =
+    (statConfig.goals ? 1 : 0) +
+    (statConfig.assists ? 1 : 0) +
+    (statConfig.motm ? 1 : 0) +
+    1;
+  const includeCleanSheetsCard =
+    statConfig.cleanSheets && (!statConfig.assists || baseAwardCount < 4);
+
+  const awardCards: Array<{
+    key: string;
+    label: string;
+    name: string;
+    subtext: string;
+    isFineKing?: boolean;
+  }> = [];
+
+  if (statConfig.goals) {
+    awardCards.push({
+      key: "golden-boot",
+      label: "Golden Boot",
+      name: topScorer && topScorer.goals > 0 ? topScorer.displayName : "—",
+      subtext:
+        topScorer && topScorer.goals > 0
+          ? `${topScorer.goals} goal${topScorer.goals === 1 ? "" : "s"} in ${
+              topScorer.apps
+            } app${topScorer.apps === 1 ? "" : "s"}`
+          : "Log match stats to track",
+    });
+  }
+
+  if (statConfig.assists) {
+    awardCards.push({
+      key: "playmaker",
+      label: "Playmaker",
+      name:
+        topAssister && topAssister.assists > 0 ? topAssister.displayName : "—",
+      subtext:
+        topAssister && topAssister.assists > 0
+          ? `${topAssister.assists} assist${
+              topAssister.assists === 1 ? "" : "s"
+            }`
+          : "Log match stats to track",
+    });
+  }
+
+  if (includeCleanSheetsCard) {
+    awardCards.push({
+      key: "clean-sheets",
+      label: "Clean Sheets",
+      name:
+        topCleanSheets && topCleanSheets.cs > 0
+          ? topCleanSheets.displayName
+          : "—",
+      subtext:
+        topCleanSheets && topCleanSheets.cs > 0
+          ? `${topCleanSheets.cs} clean sheet${
+              topCleanSheets.cs === 1 ? "" : "s"
+            }`
+          : "Log match stats to track",
+    });
+  }
+
+  if (statConfig.motm) {
+    awardCards.push({
+      key: "most-motm",
+      label: "Most MOTM Awards",
+      name: topMotm && topMotm.motm > 0 ? topMotm.displayName : "—",
+      subtext:
+        topMotm && topMotm.motm > 0
+          ? `${topMotm.motm} MOTM award${topMotm.motm === 1 ? "" : "s"}`
+          : "Run Squad MOTM polls after games",
+    });
+  }
+
+  awardCards.push({
+    key: "fine-king",
+    label: "Fine King",
+    name: fineKing && fineKing.finesPence > 0 ? fineKing.displayName : "—",
+    subtext:
+      fineKing && fineKing.finesPence > 0
+        ? `${formatPence(fineKing.finesPence)} in fines`
+        : "Clean squad so far",
+    isFineKing: true,
+  });
 
   return (
     <div className="space-y-6">
@@ -717,233 +1021,262 @@ export function StatsHubClient({
       </div>
 
       {/* Team Performance KPI Cards */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08] lg:grid-cols-4">
-        <div className="bg-[#111114] p-4 sm:p-5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>Record</span>
-            <Trophy className="h-4 w-4 text-zinc-400" />
+      <div>
+        {canToggleLeagueSource && leaguePositionSummary && (
+          <div className="mb-2 flex items-center justify-end">
+            <div
+              className="inline-flex rounded-md border border-white/[0.08] bg-[#111114] p-0.5 text-[11px] font-bold"
+              role="group"
+              aria-label="Stats data source"
+            >
+              <button
+                type="button"
+                onClick={() => setKpiSource("logged")}
+                className={`rounded px-2.5 py-1 transition ${
+                  effectiveKpiSource === "logged"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                Logged ({loggedPlayed})
+              </button>
+              <button
+                type="button"
+                onClick={() => setKpiSource("table")}
+                className={`rounded px-2.5 py-1 transition ${
+                  effectiveKpiSource === "table"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                Table ({leaguePositionSummary.played})
+              </button>
+            </div>
           </div>
-          <div className="mt-2 whitespace-nowrap font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
-            {teamStats.won}W · {teamStats.drawn}D · {teamStats.lost}L
-          </div>
-          <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
-            {teamStats.played} Played ·{" "}
-            <span className="font-bold text-emerald-500">
-              {teamStats.winPct}% Win
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-[#111114] p-4 sm:p-5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>Goals & Clean Sheets</span>
-            <Flame className="h-4 w-4 text-zinc-400" />
-          </div>
-          {onlyGdTracked ? (
-            <>
-              <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
-                GD:{" "}
-                <span
-                  className={
-                    teamStats.gd >= 0 ? "text-emerald-500" : "text-[#EF4444]"
-                  }
-                >
-                  {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
-                </span>
-              </div>
-              <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
-                {teamStats.cleanSheets} Clean Sheet
-                {teamStats.cleanSheets === 1 ? "" : "s"}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
-                {teamStats.gf}{" "}
-                <span className="text-sm font-medium text-zinc-400">GF</span> /{" "}
-                {teamStats.ga}{" "}
-                <span className="text-sm font-medium text-zinc-400">GA</span>
-              </div>
-              <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
-                GD:{" "}
-                <strong
-                  className={
-                    teamStats.gd >= 0 ? "text-emerald-500" : "text-[#EF4444]"
-                  }
-                >
-                  {teamStats.gd >= 0 ? `+${teamStats.gd}` : teamStats.gd}
-                </strong>{" "}
-                · {teamStats.cleanSheets} Clean Sheet
-                {teamStats.cleanSheets === 1 ? "" : "s"}
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="bg-[#111114] p-4 sm:p-5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>
-              {isSmallSided ? "Goals/Game & Form" : "Home vs Away & Discipline"}
-            </span>
-            <Shield className="h-4 w-4 text-zinc-400" />
-          </div>
-          {isSmallSided ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="font-sans text-sm font-bold tabular-nums text-white">
-                {teamStats.played > 0
-                  ? onlyGdTracked
-                    ? `${
-                        teamStats.gd / teamStats.played > 0 ? "+" : ""
-                      }${(teamStats.gd / teamStats.played).toFixed(1)} GD/g`
-                    : `${(teamStats.gf / teamStats.played).toFixed(1)} GF/g`
-                  : "0.0 GF/g"}
+        )}
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08] lg:grid-cols-4">
+          <div className="bg-[#111114] p-4 sm:p-5">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span>Record</span>
+              <Trophy className="h-4 w-4 text-zinc-400" />
+            </div>
+            <div className="mt-2 whitespace-nowrap font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+              {teamStats.won}W · {teamStats.drawn}D · {teamStats.lost}L
+            </div>
+            <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+              {teamStats.played} Played ·{" "}
+              <span className="font-bold text-white">
+                {teamStats.winPct}% Win
               </span>
-              {teamStats.form.length > 0 && (
-                <div className="flex items-center gap-1" aria-label="Recent form">
-                  {teamStats.form.map((res, i) => (
-                    <span
-                      key={i}
-                      className={`flex h-4 w-4 items-center justify-center rounded-[2px] text-[9px] font-black ${
-                        res === "W"
-                          ? "bg-emerald-500 text-black"
-                          : res === "D"
-                          ? "bg-amber-400 text-black"
-                          : "bg-[#EF4444] text-white"
-                      }`}
-                    >
-                      {res}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
-          ) : (
-            <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
-              Home: {teamStats.homeW}W / {teamStats.homeP}P · Away:{" "}
-              {teamStats.awayW}W / {teamStats.awayP}P
-            </div>
-          )}
-          <div className="mt-1.5 flex items-center gap-2.5 font-sans text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1 font-bold text-zinc-200">
-              <span className="inline-block h-2.5 w-2 rounded-[1px] bg-amber-400" />
-              {totalDiscipline.y} YC
-            </span>
-            {statConfig.cards &&
-              (teamFormat !== "FIVE_A_SIDE" || totalDiscipline.sb > 0) && (
-                <span className="font-bold text-zinc-400">
-                  {totalDiscipline.sb} Sin-Bin
-                </span>
-              )}
-            <span className="inline-flex items-center gap-1 font-bold text-[#EF4444]">
-              <span className="inline-block h-2.5 w-2 rounded-[1px] bg-[#EF4444]" />
-              {totalDiscipline.r} RC
-            </span>
           </div>
-        </div>
 
-        <div className="bg-[#111114] p-4 sm:p-5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <span>League Standing</span>
-            <Award className="h-4 w-4 text-zinc-400" />
+          <div className="bg-[#111114] p-4 sm:p-5">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span>Goals & Clean Sheets</span>
+              <Flame className="h-4 w-4 text-zinc-400" />
+            </div>
+            {hideGfGa ? (
+              <>
+                <div className="mt-2 font-sans text-xl font-black tabular-nums text-zinc-500 sm:text-2xl">
+                  — / —
+                </div>
+                <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+                  GD:{" "}
+                  <strong
+                    className={
+                      teamStats.gd < 0 ? "text-[#EF4444]" : "text-white"
+                    }
+                  >
+                    {teamStats.gd > 0 ? `+${teamStats.gd}` : teamStats.gd}
+                  </strong>
+                </div>
+              </>
+            ) : onlyGdTracked ? (
+              <>
+                <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+                  GD:{" "}
+                  <span
+                    className={
+                      teamStats.gd < 0 ? "text-[#EF4444]" : "text-white"
+                    }
+                  >
+                    {teamStats.gd > 0 ? `+${teamStats.gd}` : teamStats.gd}
+                  </span>
+                </div>
+                <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+                  {teamStats.cleanSheets} Clean Sheet
+                  {teamStats.cleanSheets === 1 ? "" : "s"}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mt-2 font-sans text-xl font-black tabular-nums text-white sm:text-2xl">
+                  {teamStats.gf}{" "}
+                  <span className="text-sm font-medium text-zinc-400">GF</span>{" "}
+                  / {teamStats.ga}{" "}
+                  <span className="text-sm font-medium text-zinc-400">GA</span>
+                </div>
+                <div className="mt-1.5 font-sans text-xs tabular-nums text-zinc-400">
+                  GD:{" "}
+                  <strong
+                    className={
+                      teamStats.gd < 0 ? "text-[#EF4444]" : "text-white"
+                    }
+                  >
+                    {teamStats.gd > 0 ? `+${teamStats.gd}` : teamStats.gd}
+                  </strong>{" "}
+                  · {teamStats.cleanSheets} Clean Sheet
+                  {teamStats.cleanSheets === 1 ? "" : "s"}
+                </div>
+              </>
+            )}
           </div>
-          {leaguePositionSummary ? (
-            <>
-              <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
-                #{leaguePositionSummary.position}{" "}
-                <span className="text-sm font-semibold text-zinc-400">
-                  ({leaguePositionSummary.points} pts)
+
+          <div className="bg-[#111114] p-4 sm:p-5">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span>
+                {isSmallSided ? "Goals/Game & Form" : "Home vs Away & Discipline"}
+              </span>
+              <Shield className="h-4 w-4 text-zinc-400" />
+            </div>
+            {isSmallSided ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="font-sans text-sm font-bold tabular-nums text-white">
+                  {teamStats.played > 0
+                    ? onlyGdTracked
+                      ? `${
+                          teamStats.gd / teamStats.played > 0 ? "+" : ""
+                        }${(teamStats.gd / teamStats.played).toFixed(1)} GD/g`
+                      : `${(teamStats.gf / teamStats.played).toFixed(1)} GF/g`
+                    : "0.0 GF/g"}
                 </span>
+                {teamStats.form.length > 0 && (
+                  <div className="flex items-center gap-1" aria-label="Recent form">
+                    {teamStats.form.map((res, i) => (
+                      <span
+                        key={i}
+                        className={`flex h-4 w-4 items-center justify-center rounded-[2px] text-[9px] font-black ${
+                          res === "W"
+                            ? "bg-emerald-500 text-black"
+                            : res === "D"
+                            ? "bg-amber-400 text-black"
+                            : "bg-[#EF4444] text-white"
+                        }`}
+                      >
+                        {res}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
-                <span className="truncate">
-                  {leaguePositionSummary.competitionName}
-                </span>
+            ) : (
+              <div className="mt-2 font-sans text-sm font-bold tabular-nums text-white">
+                Home: {teamStats.homeW}W / {teamStats.homeP}P · Away:{" "}
+                {teamStats.awayW}W / {teamStats.awayP}P
+              </div>
+            )}
+            <div className="mt-1.5 flex items-center gap-2.5 font-sans text-xs tabular-nums">
+              <span className="inline-flex items-center gap-1 font-bold text-zinc-200">
+                <span className="inline-block h-2.5 w-2 rounded-[1px] bg-amber-400" />
+                {totalDiscipline.y} YC
+              </span>
+              {statConfig.cards &&
+                (teamFormat !== "FIVE_A_SIDE" || totalDiscipline.sb > 0) && (
+                  <span className="font-bold text-zinc-400">
+                    {totalDiscipline.sb} Sin-Bin
+                  </span>
+                )}
+              <span className="inline-flex items-center gap-1 font-bold text-[#EF4444]">
+                <span className="inline-block h-2.5 w-2 rounded-[1px] bg-[#EF4444]" />
+                {totalDiscipline.r} RC
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-[#111114] p-4 sm:p-5">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span>League Standing</span>
+              <Award className="h-4 w-4 text-zinc-400" />
+            </div>
+            {leaguePositionSummary ? (
+              <>
+                <div className="mt-2 font-sans text-2xl font-black tabular-nums text-white">
+                  #{leaguePositionSummary.position}{" "}
+                  <span className="text-sm font-semibold text-zinc-400">
+                    ({leaguePositionSummary.points} pts)
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs text-zinc-400">
+                  <span className="truncate">
+                    {leaguePositionSummary.played}P ·{" "}
+                    {leaguePositionSummary.goalDiff > 0
+                      ? `+${leaguePositionSummary.goalDiff}`
+                      : leaguePositionSummary.goalDiff}{" "}
+                    GD · {leaguePositionSummary.competitionName}
+                  </span>
+                  <Link
+                    href={`/teams/${teamSlug}/league`}
+                    className="shrink-0 font-bold text-white hover:underline"
+                  >
+                    Table →
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <div className="mt-2">
+                <p className="text-xs text-zinc-400">No table synced yet.</p>
                 <Link
                   href={`/teams/${teamSlug}/league`}
-                  className="shrink-0 font-bold text-white hover:underline"
+                  className="mt-2 inline-block text-xs font-bold text-white hover:underline"
                 >
-                  Table →
+                  Sync FA / Goals / Powerleague Table →
                 </Link>
               </div>
-            </>
-          ) : (
-            <div className="mt-2">
-              <p className="text-xs text-zinc-400">No table synced yet.</p>
-              <Link
-                href={`/teams/${teamSlug}/league`}
-                className="mt-2 inline-block text-xs font-bold text-white hover:underline"
-              >
-                Sync FA / Goals / Powerleague Table →
-              </Link>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
       {/* Top Performers Podium */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08] lg:grid-cols-4">
-        <div className="bg-[#111114] p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
-            Golden Boot
-          </div>
-          <div className="mt-1.5 text-base font-extrabold text-white">
-            {topScorer && topScorer.goals > 0 ? topScorer.displayName : "—"}
-          </div>
-          <div className="font-sans text-xs tabular-nums text-zinc-400">
-            {topScorer && topScorer.goals > 0
-              ? `${topScorer.goals} goal${topScorer.goals === 1 ? "" : "s"} in ${
-                  topScorer.apps
-                } app${topScorer.apps === 1 ? "" : "s"}`
-              : "Log match stats to track"}
-          </div>
-        </div>
-
-        <div className="bg-[#111114] p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-            Playmaker
-          </div>
-          <div className="mt-1.5 text-base font-extrabold text-white">
-            {topAssister && topAssister.assists > 0
-              ? topAssister.displayName
-              : "—"}
-          </div>
-          <div className="font-sans text-xs tabular-nums text-zinc-400">
-            {topAssister && topAssister.assists > 0
-              ? `${topAssister.assists} assist${
-                  topAssister.assists === 1 ? "" : "s"
-                }`
-              : "Log match stats to track"}
-          </div>
-        </div>
-
-        <div className="bg-[#111114] p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-            Most MOTM Awards
-          </div>
-          <div className="mt-1.5 text-base font-extrabold text-white">
-            {topMotm && topMotm.motm > 0 ? topMotm.displayName : "—"}
-          </div>
-          <div className="font-sans text-xs tabular-nums text-zinc-400">
-            {topMotm && topMotm.motm > 0
-              ? `${topMotm.motm} MOTM award${topMotm.motm === 1 ? "" : "s"}`
-              : "Run Squad MOTM polls after games"}
-          </div>
-        </div>
-
-        <div className="bg-[#111114] p-4">
-          <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
-            <Gavel className="h-3 w-3" />
-            Fine King
-          </div>
-          <div className="mt-1.5 text-base font-extrabold text-white">
-            {fineKing && fineKing.finesPence > 0 ? fineKing.displayName : "—"}
-          </div>
-          <div className="font-sans text-xs tabular-nums text-zinc-400">
-            {fineKing && fineKing.finesPence > 0
-              ? `${formatPence(fineKing.finesPence)} in fines`
-              : "Clean squad so far"}
-          </div>
-        </div>
+      <div
+        className={`grid gap-px overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.08] ${
+          awardCards.length === 1
+            ? "grid-cols-1"
+            : awardCards.length === 2
+            ? "grid-cols-2"
+            : awardCards.length === 3
+            ? "grid-cols-2 lg:grid-cols-3"
+            : "grid-cols-2 lg:grid-cols-4"
+        }`}
+      >
+        {awardCards.map((card, idx) => {
+          const isOddLast =
+            awardCards.length > 1 &&
+            awardCards.length % 2 === 1 &&
+            idx === awardCards.length - 1;
+          return (
+            <div
+              key={card.key}
+              className={`bg-[#111114] p-4 ${
+                isOddLast ? "col-span-2 lg:col-span-1" : ""
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                {card.isFineKing && (
+                  <Gavel className="h-3 w-3 text-[#EF4444]" />
+                )}
+                {card.label}
+              </div>
+              <div className="mt-1.5 text-base font-extrabold text-white">
+                {card.name}
+              </div>
+              <div className="font-sans text-xs tabular-nums text-zinc-400">
+                {card.subtext}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Sortable Position-Aware Squad Stats Table */}
@@ -979,214 +1312,336 @@ export function StatsHubClient({
               >
                 <thead className="border-b border-white/[0.08] bg-[#050507] text-[11px] uppercase tracking-wider text-zinc-400">
                   <tr>
-                    <th className="px-4 py-3">Player</th>
+                    <th className="sticky left-0 z-10 border-r border-white/[0.06] bg-[#050507] px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSort("name")}
+                        className={`inline-flex items-center gap-1 transition hover:text-white ${
+                          sortBy === "name" ? "text-white" : "text-zinc-400"
+                        }`}
+                      >
+                        Player {renderSortIndicator("name")}
+                      </button>
+                    </th>
                     {showPositionsColumn && (
                       <th className="px-3 py-3">Positions Played</th>
                     )}
-                {statConfig.appearances && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("apps")}
-                      className="inline-flex items-center gap-1 hover:text-white"
-                    >
-                      Apps <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.minutes && (
-                  <th className="px-3 py-3 text-center">Mins</th>
-                )}
-                {statConfig.goals && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("goals")}
-                      className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
-                    >
-                      G <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.assists && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("assists")}
-                      className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
-                    >
-                      A <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.goals && statConfig.assists && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("ga")}
-                      className="inline-flex items-center gap-1 hover:text-white"
-                    >
-                      G+A <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.cleanSheets && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("cs")}
-                      className="inline-flex items-center gap-1 hover:text-white"
-                    >
-                      CS <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.motm && (
-                  <th className="px-3 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("motm")}
-                      className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
-                    >
-                      MOTM <ArrowUpDown className="h-3 w-3" />
-                    </button>
-                  </th>
-                )}
-                {statConfig.cards && (
-                  <th className="px-3 py-3 text-center">Y / SB / R</th>
-                )}
-                <th className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setSortBy("fines")}
-                    className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
-                  >
-                    Fines <ArrowUpDown className="h-3 w-3" />
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.08]">
-              {playerRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={
-                      (showPositionsColumn ? 3 : 2) +
-                      (statConfig.appearances ? 1 : 0) +
-                      (statConfig.minutes ? 1 : 0) +
-                      (statConfig.goals ? 1 : 0) +
-                      (statConfig.assists ? 1 : 0) +
-                      (statConfig.goals && statConfig.assists ? 1 : 0) +
-                      (statConfig.cleanSheets ? 1 : 0) +
-                      (statConfig.motm ? 1 : 0) +
-                      (statConfig.cards ? 1 : 0)
-                    }
-                    className="px-4 py-8 text-center text-zinc-500"
-                  >
-                    No appearances recorded for this filter yet.
-                  </td>
-                </tr>
-              ) : (
-                playerRows.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="transition hover:bg-white/[0.03]"
-                  >
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <JerseyIcon
-                          number={p.shirtNumber ?? "—"}
-                          primaryHex={primaryKitHex}
-                          secondaryHex={secondaryKitHex}
-                          kitPattern={kitPattern}
-                          size="sm"
-                        />
-                        <div>
-                          <div className="font-bold text-white">
-                            {p.displayName}
-                          </div>
-                          <div className="text-[10px] text-zinc-500">
-                            Pref:{" "}
-                            {formatPlayerPosition(
-                              p.preferredSlot,
-                              p.preferredGroup
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    {showPositionsColumn && (
-                      <td className="px-3 py-2.5">
-                        {p.slotsPlayed.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {p.slotsPlayed.map((sp) => (
-                              <span
-                                key={sp}
-                                className="rounded-sm border border-white/[0.08] bg-[#050507] px-1.5 py-0.5 text-[10px] font-bold text-zinc-300"
-                              >
-                                {sp}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-zinc-600">—</span>
-                        )}
-                      </td>
-                    )}
                     {statConfig.appearances && (
-                      <td className="px-3 py-2.5 text-center font-bold text-white">
-                        {p.apps}
-                        {statConfig.starterSub && p.subs > 0 && (
-                          <span className="ml-1 text-[10px] font-normal text-zinc-400">
-                            ({p.starts}+{p.subs})
-                          </span>
-                        )}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("apps")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "apps" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          Apps {renderSortIndicator("apps")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.minutes && (
-                      <td className="px-3 py-2.5 text-center text-zinc-300">
-                        {p.mins}&apos;
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("minutes")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "minutes"
+                              ? "text-white"
+                              : "text-zinc-400"
+                          }`}
+                        >
+                          Mins {renderSortIndicator("minutes")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.goals && (
-                      <td className="px-3 py-2.5 text-center text-sm font-black text-emerald-500">
-                        {p.goals}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("goals")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "goals" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          G {renderSortIndicator("goals")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.assists && (
-                      <td className="px-3 py-2.5 text-center text-sm font-bold text-white">
-                        {p.assists}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("assists")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "assists"
+                              ? "text-white"
+                              : "text-zinc-400"
+                          }`}
+                        >
+                          A {renderSortIndicator("assists")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.goals && statConfig.assists && (
-                      <td className="px-3 py-2.5 text-center font-extrabold text-white">
-                        {p.ga}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("ga")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "ga" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          G+A {renderSortIndicator("ga")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.cleanSheets && (
-                      <td className="px-3 py-2.5 text-center text-zinc-300">
-                        {p.cs}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("cs")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "cs" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          CS {renderSortIndicator("cs")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.motm && (
-                      <td className="px-3 py-2.5 text-center font-black text-white">
-                        {p.motm}
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("motm")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "motm" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          MOTM {renderSortIndicator("motm")}
+                        </button>
+                      </th>
                     )}
                     {statConfig.cards && (
-                      <td className="px-3 py-2.5 text-center text-[11px]">
-                        <span className="text-zinc-300">{p.yellows}</span> /{" "}
-                        <span className="text-zinc-400">{p.sinBins}</span> /{" "}
-                        <span className="text-red-500">{p.reds}</span>
-                      </td>
+                      <th className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleSort("cards")}
+                          className={`inline-flex items-center gap-1 transition hover:text-white ${
+                            sortBy === "cards" ? "text-white" : "text-zinc-400"
+                          }`}
+                        >
+                          Y / SB / R {renderSortIndicator("cards")}
+                        </button>
+                      </th>
                     )}
-                    <td className="px-4 py-2.5 text-right font-bold text-zinc-200">
-                      {formatPence(p.finesPence)}
-                    </td>
+                    <th className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleSort("fines")}
+                        className={`inline-flex items-center gap-1 transition hover:text-white ${
+                          sortBy === "fines" ? "text-white" : "text-zinc-400"
+                        }`}
+                      >
+                        Fines {renderSortIndicator("fines")}
+                      </button>
+                    </th>
                   </tr>
-                ))
-              )}
-            </tbody>
+                </thead>
+                <tbody className="divide-y divide-white/[0.08]">
+                  {playerRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={
+                          (showPositionsColumn ? 3 : 2) +
+                          (statConfig.appearances ? 1 : 0) +
+                          (statConfig.minutes ? 1 : 0) +
+                          (statConfig.goals ? 1 : 0) +
+                          (statConfig.assists ? 1 : 0) +
+                          (statConfig.goals && statConfig.assists ? 1 : 0) +
+                          (statConfig.cleanSheets ? 1 : 0) +
+                          (statConfig.motm ? 1 : 0) +
+                          (statConfig.cards ? 1 : 0)
+                        }
+                        className="px-4 py-8 text-center text-zinc-500"
+                      >
+                        No appearances recorded for this filter yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    playerRows.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="group transition hover:bg-white/[0.03]"
+                      >
+                        <td className="sticky left-0 z-10 border-r border-white/[0.06] bg-[#111114] px-4 py-2.5 group-hover:bg-[#16161a]">
+                          <div className="flex items-center gap-2.5">
+                            <JerseyIcon
+                              number={p.shirtNumber ?? "—"}
+                              primaryHex={primaryKitHex}
+                              secondaryHex={secondaryKitHex}
+                              kitPattern={kitPattern}
+                              size="sm"
+                            />
+                            <div>
+                              <div className="whitespace-nowrap font-bold text-white">
+                                {p.displayName}
+                              </div>
+                              <div className="whitespace-nowrap text-[10px] text-zinc-500">
+                                Pref:{" "}
+                                {formatPlayerPosition(
+                                  p.preferredSlot,
+                                  p.preferredGroup
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        {showPositionsColumn && (
+                          <td className="px-3 py-2.5">
+                            {p.slotsPlayed.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {p.slotsPlayed.map((sp) => (
+                                  <span
+                                    key={sp}
+                                    className="rounded-sm border border-white/[0.08] bg-[#050507] px-1.5 py-0.5 text-[10px] font-bold text-zinc-300"
+                                  >
+                                    {sp}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                        )}
+                        {statConfig.appearances && (
+                          <td
+                            className={`px-3 py-2.5 text-center ${
+                              p.apps === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.apps}
+                            {statConfig.starterSub && p.subs > 0 && (
+                              <span className="ml-1 text-[10px] font-normal text-zinc-400">
+                                ({p.starts}+{p.subs})
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        {statConfig.minutes && (
+                          <td
+                            className={`px-3 py-2.5 text-center ${
+                              p.mins === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.mins}&apos;
+                          </td>
+                        )}
+                        {statConfig.goals && (
+                          <td
+                            className={`px-3 py-2.5 text-center text-sm ${
+                              p.goals === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.goals}
+                          </td>
+                        )}
+                        {statConfig.assists && (
+                          <td
+                            className={`px-3 py-2.5 text-center text-sm ${
+                              p.assists === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.assists}
+                          </td>
+                        )}
+                        {statConfig.goals && statConfig.assists && (
+                          <td
+                            className={`px-3 py-2.5 text-center ${
+                              p.ga === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.ga}
+                          </td>
+                        )}
+                        {statConfig.cleanSheets && (
+                          <td
+                            className={`px-3 py-2.5 text-center ${
+                              p.cs === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.cs}
+                          </td>
+                        )}
+                        {statConfig.motm && (
+                          <td
+                            className={`px-3 py-2.5 text-center ${
+                              p.motm === 0
+                                ? "text-zinc-600"
+                                : "font-semibold text-white"
+                            }`}
+                          >
+                            {p.motm}
+                          </td>
+                        )}
+                        {statConfig.cards && (
+                          <td className="px-3 py-2.5 text-center text-[11px] text-zinc-600">
+                            <span
+                              className={
+                                p.yellows === 0
+                                  ? "text-zinc-600"
+                                  : "font-semibold text-white"
+                              }
+                            >
+                              {p.yellows}
+                            </span>{" "}
+                            /{" "}
+                            <span
+                              className={
+                                p.sinBins === 0
+                                  ? "text-zinc-600"
+                                  : "font-semibold text-zinc-300"
+                              }
+                            >
+                              {p.sinBins}
+                            </span>{" "}
+                            /{" "}
+                            <span
+                              className={
+                                p.reds === 0
+                                  ? "text-zinc-600"
+                                  : "font-semibold text-[#EF4444]"
+                              }
+                            >
+                              {p.reds}
+                            </span>
+                          </td>
+                        )}
+                        <td
+                          className={`px-4 py-2.5 text-right ${
+                            p.finesPence === 0
+                              ? "text-zinc-600"
+                              : "font-semibold text-white"
+                          }`}
+                        >
+                          {formatPence(p.finesPence)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
           </table>
             );
           })()}
@@ -1417,38 +1872,56 @@ export function StatsHubClient({
                       readonly [keyof StatOffsetDeltas, string, number]
                     >
                   ).map(([key, label, step]) => {
+                    const currentVal = adjustCurrentTotals[key] ?? 0;
                     const delta = deltas[key] ?? 0;
+                    const projected = Math.max(0, currentVal + delta);
+                    const atFloor = currentVal + delta <= 0;
                     return (
                       <div
                         key={key}
                         className="rounded-md border border-white/[0.08] bg-[#050507] p-2.5"
                       >
-                        <div className="text-[11px] font-semibold text-zinc-400">
-                          {label}
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="text-[11px] font-semibold text-zinc-300">
+                            {label}
+                          </span>
+                          <span className="font-sans text-[10px] tabular-nums text-zinc-500">
+                            {delta !== 0 ? (
+                              <>
+                                Current: {currentVal} →{" "}
+                                <span className="font-bold text-white">
+                                  {projected}
+                                </span>
+                              </>
+                            ) : (
+                              <>Current: {currentVal}</>
+                            )}
+                          </span>
                         </div>
                         <div className="mt-1.5 flex items-center justify-between gap-1.5">
                           <button
                             type="button"
-                            onClick={() => stepDelta(key, -step)}
-                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
+                            disabled={atFloor}
+                            onClick={() => stepDelta(key, -step, currentVal)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                           >
                             -{step > 1 ? step : ""}
                           </button>
                           <span
                             className={`min-w-[2.2rem] text-center font-sans text-sm font-black tabular-nums ${
                               delta > 0
-                                ? "text-emerald-500"
+                                ? "text-white"
                                 : delta < 0
-                                ? "text-red-500"
-                                : "text-zinc-400"
+                                ? "text-[#EF4444]"
+                                : "text-zinc-500"
                             }`}
                           >
                             {delta > 0 ? `+${delta}` : delta}
                           </span>
                           <button
                             type="button"
-                            onClick={() => stepDelta(key, step)}
-                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 hover:text-white"
+                            onClick={() => stepDelta(key, step, currentVal)}
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.12] bg-[#111114] text-sm font-bold text-zinc-300 transition hover:text-white"
                           >
                             +{step > 1 ? step : ""}
                           </button>

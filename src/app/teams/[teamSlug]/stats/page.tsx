@@ -39,8 +39,19 @@ export default async function TeamStatsPage({
           competitions: {
             include: {
               standings: {
-                where: { isOurTeam: true },
-                take: 1,
+                select: {
+                  isOurTeam: true,
+                  position: true,
+                  points: true,
+                  played: true,
+                  won: true,
+                  drawn: true,
+                  lost: true,
+                  goalsFor: true,
+                  goalsAgainst: true,
+                  goalDiff: true,
+                  form: true,
+                },
               },
               fixtures: {
                 where: { status: "COMPLETED" },
@@ -96,6 +107,7 @@ export default async function TeamStatsPage({
     goalsAgainst: number;
     goalDiff: number;
     form: string | null;
+    hasGfGa: boolean;
   } | null = null;
 
   for (const s of team.seasons) {
@@ -115,26 +127,33 @@ export default async function TeamStatsPage({
       });
     }
     for (const c of s.competitions) {
-      if (s.id === activeSeason?.id && c.standings[0]) {
-        const row = c.standings[0];
+      const ourStanding = c.standings.find((row) => row.isOurTeam);
+      if (s.id === activeSeason?.id && ourStanding) {
         const hasMoreData =
           !leaguePositionSummary ||
           (leaguePositionSummary.points === 0 &&
             leaguePositionSummary.played === 0 &&
-            (row.points > 0 || row.played > 0));
+            (ourStanding.points > 0 || ourStanding.played > 0));
         if (hasMoreData) {
+          const allZeroGfGa =
+            c.standings.length > 0 &&
+            c.standings.every((r) => r.goalsFor === 0 && r.goalsAgainst === 0);
+          const anyPlayedWithGd = c.standings.some(
+            (r) => r.played > 0 && r.goalDiff !== 0
+          );
           leaguePositionSummary = {
             competitionName: c.name,
-            position: row.position,
-            points: row.points,
-            played: row.played,
-            won: row.won,
-            drawn: row.drawn,
-            lost: row.lost,
-            goalsFor: row.goalsFor,
-            goalsAgainst: row.goalsAgainst,
-            goalDiff: row.goalDiff,
-            form: row.form ?? null,
+            position: ourStanding.position,
+            points: ourStanding.points,
+            played: ourStanding.played,
+            won: ourStanding.won,
+            drawn: ourStanding.drawn,
+            lost: ourStanding.lost,
+            goalsFor: ourStanding.goalsFor,
+            goalsAgainst: ourStanding.goalsAgainst,
+            goalDiff: ourStanding.goalDiff,
+            form: ourStanding.form ?? null,
+            hasGfGa: !(allZeroGfGa && anyPlayedWithGd),
           };
         }
       }
@@ -151,6 +170,7 @@ export default async function TeamStatsPage({
           kickoffIso: f.kickoffAt.toISOString(),
           teamGoals: f.teamGoals ?? 0,
           opponentGoals: f.opponentGoals ?? 0,
+          motmWinnerMemberId: f.motmWinnerMemberId ?? null,
         });
 
         for (const a of f.appearances) {
