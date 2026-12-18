@@ -10,10 +10,12 @@ import { getPrimaryPlayerName } from "@/lib/names";
 import { TeamCrestBadge } from "@/components/TeamBadgeAndKitVisuals";
 import {
   FinancesHubClient,
+  type ClubFinancialRollup,
   type LedgerHistoryItem,
   type SubTierSummary,
 } from "@/components/FinancesHubClient";
 import type {
+  LateDropoutInfo,
   MatchFeeFixtureData,
   MatchFeeSquadMemberInfo,
 } from "@/components/MatchFeeSheetPanel";
@@ -100,8 +102,17 @@ export default async function TeamFinancesPage({
 
   const billedSeasonSubMemberIds = new Set<string>();
   const postedMatchFeeCountByFixture = new Map<string, number>();
+  const finedFixtureMemberKeys = new Set<string>();
 
   for (const e of team.ledgerEntries) {
+    if (
+      e.status !== "VOIDED" &&
+      e.category === "FINE" &&
+      e.fixtureId &&
+      e.squadMemberId
+    ) {
+      finedFixtureMemberKeys.add(`${e.fixtureId}:${e.squadMemberId}`);
+    }
     if (e.status !== "POSTED") continue;
     if (e.category === "MATCH_FEE") {
       matchFeesBilled += e.amountPence;
@@ -123,6 +134,147 @@ export default async function TeamFinancesPage({
       finesBilled += e.amountPence;
     } else if (e.kind === "EXPENSE") {
       expensesSpent += e.amountPence;
+    }
+  }
+
+  // Late-dropout detection: Availability status === "OUT" updated after fixture.rsvpCutoffAt
+  const lateDropoutsByFixture: Record<string, LateDropoutInfo[]> = {};
+  if (access.isTreasurer || access.isFineMaster) {
+    const cutoffFixtureMap = new Map<string, Date>();
+    for (const comp of activeSeason?.competitions ?? []) {
+      for (const fix of comp.fixtures) {
+        if (fix.rsvpCutoffAt) {
+          cutoffFixtureMap.set(fix.id, fix.rsvpCutoffAt);
+        }
+      }
+    }
+
+    if (cutoffFixtureMap.size > 0) {
+      const outAvailabilities = await prisma.availability.findMany({
+        where: {
+          fixtureId: { in: Array.from(cutoffFixtureMap.keys()) },
+          status: "UNAVAILABLE",
+        },
+        include: {
+          squadMember: {
+            select: {
+              id: true,
+              displayName: true,
+              nickname: true,
+              shirtNumber: true,
+              isActive: true,
+            },
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+      });
+
+      for (const av of outAvailabilities) {
+        const cutoff = cutoffFixtureMap.get(av.fixtureId);
+        if (!cutoff || !av.squadMember.isActive) continue;
+        if (av.updatedAt > cutoff) {
+          const list = lateDropoutsByFixture[av.fixtureId] ?? [];
+          list.push({
+            squadMemberId: av.squadMember.id,
+            displayName: getPrimaryPlayerName(
+              av.squadMember.displayName,
+              av.squadMember.nickname
+            ),
+            shirtNumber: av.squadMember.shirtNumber,
+            droppedAtIso: av.updatedAt.toISOString(),
+            rsvpCutoffIso: cutoff.toISOString(),
+            alreadyFined: finedFixtureMemberKeys.has(
+              `${av.fixtureId}:${av.squadMember.id}`
+            ),
+          });
+          lateDropoutsByFixture[av.fixtureId] = list;
+        }
+      }
+    }
+  }
+
+  // Multi-team Club Financial Rollup (only when user has treasurer/owner access to 2+ squads in the same Club)
+  let clubRollup: ClubFinancialRollup | null = null;
+  if (access.isTreasurer) {
+    const clubTeams = await prisma.team.findMany({
+      where: { clubId: team.clubId },
+      select: { id: true, name: true, slug: true, format: true },
+      orderBy: { name: "asc" },
+    });
+
+    if (clubTeams.length >= 2) {
+      let treasurerClubTeams = clubTeams;
+      if (!access.isClubOwnerOrAdmin) {
+        const siblingChecks = await Promise.all(
+          clubTeams.map(async (t) => ({
+            team: t,
+            access:
+              t.id === team.id
+                ? access
+                : await getUserTeamAccess(user.id, t.id),
+          }))
+        );
+        treasurerClubTeams = siblingChecks
+          .filter(
+            (s) =>
+              s.access && !s.access.isPendingApproval && s.access.isTreasurer
+          )
+          .map((s) => s.team);
+      }
+
+      if (treasurerClubTeams.length >= 2) {
+        const allClubEntries = await prisma.ledgerEntry.findMany({
+          where: { teamId: { in: treasurerClubTeams.map((t) => t.id) } },
+          select: {
+            teamId: true,
+            squadMemberId: true,
+            kind: true,
+            status: true,
+            amountPence: true,
+          },
+        });
+
+        const entriesByTeamId = new Map<string, typeof allClubEntries>();
+        for (const entry of allClubEntries) {
+          const bucket = entriesByTeamId.get(entry.teamId) ?? [];
+          bucket.push(entry);
+          entriesByTeamId.set(entry.teamId, bucket);
+        }
+
+        let totalPotCashPence = 0;
+        let totalOwedPence = 0;
+        let totalCreditsPence = 0;
+
+        const teamsBreakdown = treasurerClubTeams.map((t) => {
+          const teamEntries = entriesByTeamId.get(t.id) ?? [];
+          const computed = computeLedgerBalances(teamEntries);
+          let owingCount = 0;
+          for (const bal of computed.playerBalancesPence.values()) {
+            if (bal < 0) owingCount += 1;
+          }
+          totalPotCashPence += computed.teamCashInHandPence;
+          totalOwedPence += computed.totalOwedBySquadPence;
+          totalCreditsPence += computed.totalPrepaidCreditPence;
+
+          return {
+            teamId: t.id,
+            teamName: t.name,
+            teamSlug: t.slug,
+            format: MATCH_FORMATS[t.format].shortBadge,
+            potCashPence: computed.teamCashInHandPence,
+            owedPence: computed.totalOwedBySquadPence,
+            owingCount,
+          };
+        });
+
+        clubRollup = {
+          clubName: team.club.name,
+          totalPotCashPence,
+          totalOwedPence,
+          totalCreditsPence,
+          teams: teamsBreakdown,
+        };
+      }
     }
   }
 
@@ -250,6 +402,7 @@ export default async function TeamFinancesPage({
         teamId={team.id}
         teamSlug={team.slug}
         teamName={team.name}
+        starterCount={fmt.playersOnPitch}
         primaryKitHex={team.primaryKitHex}
         secondaryKitHex={team.secondaryKitHex}
         kitPattern={team.kitPattern}
@@ -295,6 +448,8 @@ export default async function TeamFinancesPage({
         }}
         squad={squadInfo}
         fixtures={fixturesData}
+        lateDropoutsByFixture={lateDropoutsByFixture}
+        clubRollup={clubRollup}
         initialFixtureId={fixtureId ?? null}
         initialTab={tab ?? null}
         fineTariffs={team.fineTariffs.map((f) => ({

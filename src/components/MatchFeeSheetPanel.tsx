@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState, useTransition } from "react";
-import { Coins, CheckCircle2, AlertTriangle, Wallet } from "lucide-react";
+import { Coins, CheckCircle2, AlertTriangle, Wallet, Clock } from "lucide-react";
 import {
   calculateMatchFeesPence,
   type TeamFeePolicyPence,
@@ -20,6 +20,15 @@ import type {
   KitPattern,
   MatchFeeMode,
 } from "@prisma/client";
+
+export interface LateDropoutInfo {
+  squadMemberId: string;
+  displayName: string;
+  shirtNumber: number | null;
+  droppedAtIso: string;
+  rsvpCutoffIso: string;
+  alreadyFined: boolean;
+}
 
 export interface MatchFeeFixtureData {
   id: string;
@@ -59,24 +68,28 @@ const ALL_SLOTS = [
 export function MatchFeeSheetPanel({
   teamId,
   teamSlug,
+  starterCount = 11,
   primaryKitHex,
   secondaryKitHex,
   kitPattern,
   policy,
   fixtures,
   squad,
+  lateDropoutsByFixture = {},
   initialFixtureId,
   defaultNoShowFinePence,
   canEdit,
 }: {
   teamId: string;
   teamSlug: string;
+  starterCount?: number;
   primaryKitHex: string;
   secondaryKitHex: string;
   kitPattern: KitPattern;
   policy: TeamFeePolicyPence;
   fixtures: MatchFeeFixtureData[];
   squad: MatchFeeSquadMemberInfo[];
+  lateDropoutsByFixture?: Record<string, LateDropoutInfo[]>;
   initialFixtureId?: string | null;
   defaultNoShowFinePence: number | null;
   canEdit: boolean;
@@ -170,17 +183,22 @@ export function MatchFeeSheetPanel({
 
   if (fixtures.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#111114]/60 p-8 text-center text-sm text-slate-400">
-        Schedule a fixture on the <strong>Fixtures & Lineups</strong> tab first
+      <div className="rounded-lg border border-dashed border-white/[0.08] bg-[#111114] p-8 text-center text-sm text-zinc-400">
+        Schedule a fixture on the <strong className="text-white">Fixtures &amp; Lineups</strong> tab first
         to generate and reconcile match fees.
       </div>
     );
   }
 
+  const fixtureLateDropouts = lateDropoutsByFixture[selectedFixtureId] ?? [];
+  const lateDropoutMemberIds = new Set(
+    fixtureLateDropouts.map((d) => d.squadMemberId)
+  );
+
   const handleQuickMarkAllStarters = () => {
     setRowsState((prev) => {
       const next = { ...prev };
-      squad.slice(0, 11).forEach((m) => {
+      squad.slice(0, starterCount).forEach((m) => {
         next[m.id] = {
           status: "STARTER",
           slot: prev[m.id]?.slot || m.preferredSlot,
@@ -189,6 +207,27 @@ export function MatchFeeSheetPanel({
       });
       return next;
     });
+  };
+
+  const handleMarkLateDropoutsNoShow = () => {
+    if (fixtureLateDropouts.length === 0) return;
+    setRowsState((prev) => {
+      const next = { ...prev };
+      for (const d of fixtureLateDropouts) {
+        const existing = prev[d.squadMemberId];
+        if (existing) {
+          next[d.squadMemberId] = {
+            ...existing,
+            status: "NO_SHOW",
+            customPounds: null,
+          };
+        }
+      }
+      return next;
+    });
+    if (defaultNoShowFinePence !== null) {
+      setApplyNoShowFines(true);
+    }
   };
 
   const handlePostMatchFees = () => {
@@ -241,19 +280,25 @@ export function MatchFeeSheetPanel({
     (r) => r.status === "NO_SHOW"
   ).length;
 
+  const allDropoutsAlreadyMarkedNoShow =
+    fixtureLateDropouts.length > 0 &&
+    fixtureLateDropouts.every(
+      (d) => rowsState[d.squadMemberId]?.status === "NO_SHOW"
+    );
+
   return (
     <div className="space-y-6">
       {/* Top Controls: Pick Fixture + Pick Fee Model */}
       <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
               1. Select Matchday Fixture
             </label>
             <select
               value={selectedFixtureId}
               onChange={(e) => handleSelectFixture(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm font-semibold text-white"
+              className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#050507] px-3.5 py-2.5 text-sm font-semibold text-white"
             >
               {fixtures.map((f) => (
                 <option key={f.id} value={f.id}>
@@ -267,24 +312,24 @@ export function MatchFeeSheetPanel({
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-              2. Match Fee Calculation Mode (Integer Pence)
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              2. Match Fee Calculation Mode
             </label>
             <div className="mt-1.5 grid gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setMode("FLAT_MATCH_FEE")}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-lg border p-3 text-left transition ${
                   mode === "FLAT_MATCH_FEE"
-                    ? "border-team-accent bg-team-accent/15 ring-1 ring-team-accent"
-                    : "border-slate-800 bg-slate-950/70"
+                    ? "border-white/50 bg-white/[0.07]"
+                    : "border-white/[0.08] bg-[#050507] hover:border-white/[0.2]"
                 }`}
               >
                 <div className="text-xs font-bold text-white">
                   Flat Match Fee
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-zinc-400">
                   {formatPence(policy.starterFeePence)} for everyone who plays
                 </div>
               </button>
@@ -293,16 +338,16 @@ export function MatchFeeSheetPanel({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setMode("TIERED_APPEARANCE")}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-lg border p-3 text-left transition ${
                   mode === "TIERED_APPEARANCE"
-                    ? "border-team-accent bg-team-accent/15 ring-1 ring-team-accent"
-                    : "border-slate-800 bg-slate-950/70"
+                    ? "border-white/50 bg-white/[0.07]"
+                    : "border-white/[0.08] bg-[#050507] hover:border-white/[0.2]"
                 }`}
               >
                 <div className="text-xs font-bold text-white">
                   Starter / Sub Tiers
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-zinc-400">
                   Start {formatPence(policy.starterFeePence)} • Sub{" "}
                   {formatPence(policy.subPlayedFeePence)}
                 </div>
@@ -312,16 +357,16 @@ export function MatchFeeSheetPanel({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setMode("PITCH_COST_SPLIT")}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-lg border p-3 text-left transition ${
                   mode === "PITCH_COST_SPLIT"
-                    ? "border-team-accent bg-team-accent/15 ring-1 ring-team-accent"
-                    : "border-slate-800 bg-slate-950/70"
+                    ? "border-white/50 bg-white/[0.07]"
+                    : "border-white/[0.08] bg-[#050507] hover:border-white/[0.2]"
                 }`}
               >
                 <div className="text-xs font-bold text-white">
                   Pitch-Cost Splitter
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-zinc-400">
                   Split pitch hire + optional round-up
                 </div>
               </button>
@@ -330,9 +375,9 @@ export function MatchFeeSheetPanel({
         </div>
 
         {mode === "PITCH_COST_SPLIT" && (
-          <div className="mt-4 grid gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4 sm:grid-cols-3">
+          <div className="mt-4 grid gap-4 rounded-lg border border-white/[0.08] bg-[#050507] p-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-300">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                 Total Match Pitch Cost (£)
               </label>
               <input
@@ -340,19 +385,19 @@ export function MatchFeeSheetPanel({
                 disabled={!canEdit}
                 value={pitchCostInput}
                 onChange={(e) => setPitchCostInput(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm font-bold text-white"
+                className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-sm font-bold text-white"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300">
-                Round-Up Rule (Boost Team Pot)
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Round-Up Rule (Boost Pot)
               </label>
               <select
                 disabled={!canEdit}
                 value={roundUpStepPence}
                 onChange={(e) => setRoundUpStepPence(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
+                className="mt-1 w-full rounded-md border border-white/[0.12] bg-[#111114] px-3 py-1.5 text-sm text-white"
               >
                 <option value={1}>Exact Penny Ceiling (1p)</option>
                 <option value={50}>Round up to nearest £0.50</option>
@@ -360,15 +405,15 @@ export function MatchFeeSheetPanel({
               </select>
             </div>
 
-            <div className="flex flex-col justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2">
-              <div className="text-[11px] text-emerald-300">
+            <div className="flex flex-col justify-center rounded-md border border-white/[0.08] bg-[#111114] px-3.5 py-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                 Total Billed vs Pitch Cost
               </div>
-              <div className="text-sm font-extrabold text-white">
+              <div className="num text-sm font-extrabold text-white">
                 {formatPence(calculation.totalBilledPence)} billed{" "}
                 {calculation.kittySurplusPence > 0 && (
                   <span className="text-xs text-emerald-400">
-                    (+{formatPence(calculation.kittySurplusPence)} pot boost!)
+                    (+{formatPence(calculation.kittySurplusPence)} pot boost)
                   </span>
                 )}
               </div>
@@ -376,14 +421,56 @@ export function MatchFeeSheetPanel({
           </div>
         )}
 
+        {/* Late-Dropout Alert Strip */}
+        {fixtureLateDropouts.length > 0 && (
+          <div className="mt-4 flex flex-col justify-between gap-3 rounded-lg border border-[#EF4444]/35 bg-[#050507] px-4 py-3 text-xs sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5 text-zinc-200">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" />
+              <div>
+                <div className="font-bold text-white">
+                  {fixtureLateDropouts.length} Late{" "}
+                  {fixtureLateDropouts.length === 1 ? "Dropout" : "Dropouts"}{" "}
+                  After RSVP Cut-Off
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">
+                  {fixtureLateDropouts
+                    .map(
+                      (d) =>
+                        `${d.displayName}${d.alreadyFined ? " (fined)" : ""}`
+                    )
+                    .join(", ")}
+                </div>
+              </div>
+            </div>
+
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleMarkLateDropoutsNoShow}
+                disabled={allDropoutsAlreadyMarkedNoShow}
+                className="shrink-0 rounded-md bg-white px-3 py-1.5 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:opacity-50"
+              >
+                {allDropoutsAlreadyMarkedNoShow
+                  ? "Marked No-Show"
+                  : defaultNoShowFinePence !== null
+                  ? `Mark No-Show (+${formatPence(defaultNoShowFinePence)} Fine)`
+                  : "Mark No-Show on Sheet"}
+              </button>
+            )}
+          </div>
+        )}
+
         {noShowCount > 0 && canEdit && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs">
-            <div className="flex items-center gap-2 text-amber-200">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.12] bg-[#050507] px-4 py-3 text-xs">
+            <div className="flex items-center gap-2 text-zinc-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
               <span>
-                <strong>{noShowCount} player(s) marked No-Show:</strong> Any
-                pending match fee on their account will be automatically voided
-                / reassigned.
+                <strong className="text-white">
+                  {noShowCount} {noShowCount === 1 ? "player" : "players"} marked
+                  No-Show:
+                </strong>{" "}
+                Any pending match fee on their account will be automatically
+                voided / reassigned.
               </span>
             </div>
             {defaultNoShowFinePence !== null && (
@@ -392,9 +479,9 @@ export function MatchFeeSheetPanel({
                   type="checkbox"
                   checked={applyNoShowFines}
                   onChange={(e) => setApplyNoShowFines(e.target.checked)}
-                  className="rounded border-slate-600 bg-slate-900 accent-amber-500"
+                  className="rounded border-white/20 bg-[#111114] accent-white"
                 />
-                Also apply No-Show Fine ({formatPence(defaultNoShowFinePence)})
+                Apply No-Show Fine ({formatPence(defaultNoShowFinePence)})
               </label>
             )}
           </div>
@@ -402,19 +489,19 @@ export function MatchFeeSheetPanel({
       </div>
 
       {toast && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-200">
+        <div className="rounded-lg border border-white/[0.15] bg-[#111114] px-4 py-3 text-xs font-semibold text-white">
           {toast}
         </div>
       )}
 
       {/* Player Appearance, Position Slot & Live Fee Preview Sheet */}
-      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+      <div className="rounded-lg border border-white/[0.08] bg-[#111114] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-white">
-              Appearance, Finalized Position & Match Fee Sheet
+              Appearance, Finalized Position &amp; Match Fee Sheet
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-zinc-400">
               Pre-filled from your saved pitch lineup. Player exemptions (GK
               Free, Student, Guest, All-In Pass) and prepaid wallet credits
               apply automatically.
@@ -426,15 +513,15 @@ export function MatchFeeSheetPanel({
               <button
                 type="button"
                 onClick={handleQuickMarkAllStarters}
-                className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded-md border border-white/[0.12] bg-[#050507] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/[0.24] hover:text-white"
               >
-                Quick-Fill First 11 Starters
+                Quick-Fill First {starterCount} Starters
               </button>
               <button
                 type="button"
                 disabled={isPending}
                 onClick={handlePostMatchFees}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-team-accent px-4 py-2 text-xs font-bold text-team-ink shadow transition hover:opacity-90 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-md bg-white px-4 py-2 text-xs font-bold tracking-tight text-black transition hover:bg-zinc-200 disabled:opacity-60"
               >
                 <Coins className="h-3.5 w-3.5" />
                 {isPending
@@ -447,7 +534,7 @@ export function MatchFeeSheetPanel({
           )}
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {squad.map((m) => {
             const row = rowsState[m.id] ?? {
               status: "NONE" as RowStatus,
@@ -456,6 +543,7 @@ export function MatchFeeSheetPanel({
             };
             const autoFee = calcByMember.get(m.id);
             const active = row.status !== "NONE";
+            const isLateDropout = lateDropoutMemberIds.has(m.id);
 
             let effectivePence = autoFee?.amountPence ?? 0;
             if (row.customPounds !== null && row.customPounds.trim() !== "") {
@@ -475,12 +563,12 @@ export function MatchFeeSheetPanel({
             return (
               <div
                 key={m.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 lg:flex-row lg:items-center ${
+                className={`flex flex-col justify-between gap-3 rounded-lg border p-3 lg:flex-row lg:items-center ${
                   row.status === "NO_SHOW"
-                    ? "border-rose-500/35 bg-rose-950/15"
+                    ? "border-[#EF4444]/40 bg-[#EF4444]/[0.06]"
                     : active
-                    ? "border-team-accent/40 bg-slate-950/90"
-                    : "border-slate-800/80 bg-slate-950/40 opacity-75"
+                    ? "border-white/[0.18] bg-[#050507]"
+                    : "border-white/[0.06] bg-[#050507]/60 opacity-75"
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -491,11 +579,16 @@ export function MatchFeeSheetPanel({
                     kitPattern={kitPattern}
                     size="sm"
                   />
-                  <div>
-                    <div className="text-sm font-bold text-white">
-                      {m.displayName}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+                      <span className="truncate">{m.displayName}</span>
+                      {isLateDropout && (
+                        <span className="rounded border border-[#EF4444]/40 bg-[#EF4444]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#EF4444]">
+                          Late Out
+                        </span>
+                      )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
                       {active && autoFee && <span>{autoFee.reason}</span>}
                       {coveredByWallet && (
                         <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
@@ -508,13 +601,13 @@ export function MatchFeeSheetPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Appearance Type Pills */}
-                  <div className="inline-flex flex-wrap rounded-lg border border-white/[0.08] bg-[#111114] p-0.5 text-[11px]">
+                  {/* Tight 5-column mobile-friendly Appearance Type Selector */}
+                  <div className="grid w-full grid-cols-5 rounded-md border border-white/[0.08] bg-[#111114] p-0.5 text-[11px] sm:inline-flex sm:w-auto">
                     {(
                       [
                         ["NONE", "Off Sheet"],
                         ["STARTER", "Starter"],
-                        ["SUB_PLAYED", "Sub Played"],
+                        ["SUB_PLAYED", "Sub"],
                         ["UNUSED_SUB", "Unused"],
                         ["NO_SHOW", "No-Show"],
                       ] as const
@@ -533,14 +626,14 @@ export function MatchFeeSheetPanel({
                             },
                           }))
                         }
-                        className={`rounded-md px-2 py-1 font-semibold transition ${
+                        className={`whitespace-nowrap rounded px-1.5 py-1 text-center font-semibold transition sm:px-2.5 ${
                           row.status === st
                             ? st === "NO_SHOW"
-                              ? "bg-rose-600 text-white"
+                              ? "bg-[#EF4444] text-white"
                               : st === "NONE"
-                              ? "bg-slate-700 text-white"
-                              : "bg-team-accent text-team-ink"
-                            : "text-slate-400 hover:text-white"
+                              ? "bg-zinc-700 text-white"
+                              : "bg-white text-black"
+                            : "text-zinc-400 hover:text-white"
                         }`}
                       >
                         {lbl}
@@ -560,7 +653,7 @@ export function MatchFeeSheetPanel({
                           [m.id]: { ...row, slot: e.target.value },
                         }))
                       }
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-bold text-team-text"
+                      className="rounded-md border border-white/[0.12] bg-[#111114] px-2 py-1 text-xs font-bold text-white"
                     >
                       {ALL_SLOTS.map((sl) => (
                         <option key={sl} value={sl}>
@@ -573,9 +666,7 @@ export function MatchFeeSheetPanel({
                   {/* Fee Amount (Auto or Custom Override in £) */}
                   {active && row.status !== "NO_SHOW" && (
                     <div className="flex items-center gap-1">
-                      <span className="text-xs font-bold text-slate-400">
-                        £
-                      </span>
+                      <span className="text-xs font-bold text-zinc-400">£</span>
                       <input
                         type="text"
                         disabled={!canEdit}
@@ -590,13 +681,13 @@ export function MatchFeeSheetPanel({
                             [m.id]: { ...row, customPounds: e.target.value },
                           }))
                         }
-                        className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-right text-xs font-extrabold text-white"
+                        className="num w-20 rounded-md border border-white/[0.12] bg-[#111114] px-2 py-1 text-right text-xs font-extrabold text-white"
                       />
                     </div>
                   )}
 
                   {row.status === "NO_SHOW" && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#EF4444]/30 bg-[#EF4444]/10 px-2.5 py-1 text-xs font-bold text-[#EF4444]">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Fee Voided
                     </span>
